@@ -6,53 +6,19 @@
         <title>Vanta Inventory</title>
         <link rel="stylesheet" href="vanta.css" />
         <link rel="stylesheet" href="main.css" />
-        <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
         <script src="icons.js"></script>
         <script src="app.js" defer></script>
     </head>
     <body class="v-root">
-        <!-- Laid out at 1920x1080; app.js sets zoom = window.innerHeight / 1080 on #root -->
+        <!-- Laid out at 1920x1080; app.js sets zoom = window.innerHeight / 1080 on #root.
+             app.js fills the empty containers below; they never need a framework. -->
         <div id="root">
             <div id="app">
-                <div class="inventory-container" :class="{ 'is-single': shouldCenterInventory }" v-if="isInventoryOpen" @mousemove="drag" @mouseup="endDrag" @mousedown="containerMouseDownAction">
+                <div class="inventory-container" id="inventory" style="display: none">
                     <!-- Player inventory -->
-                    <section class="inventory-section player-inventory-section v-panel v-screen-in" :class="{ 'centered-inventory-section': shouldCenterInventory }">
-                        <div class="inventory-header">
-                            <div>
-                                <div class="v-eyebrow">Player</div>
-                                <div class="v-title">{{ inventoryLabel }}</div>
-                            </div>
-                            <div class="inv-weight">
-                                <div class="inv-weight__row">
-                                    <span>Weight</span>
-                                    <span class="v-num">{{ (playerWeight / 1000).toFixed(1) }} / {{ (maxWeight / 1000).toFixed(1) }} kg</span>
-                                </div>
-                                <div class="v-meter" :class="weightBarClass"><span :style="{ width: Math.min((playerWeight / maxWeight) * 100, 100) + '%' }"></span></div>
-                            </div>
-                        </div>
-                        <div class="inventory-grid">
-                            <div class="item-grid v-grid">
-                                <div
-                                    v-for="slot in totalSlots"
-                                    :key="slot"
-                                    class="item-slot v-slot"
-                                    :data-slot="slot"
-                                    :class="{ 'invalid-slot-highlight': errorSlot === slot, 'is-selected': isSelectedSlot(slot, 'player'), 'is-filled': !!getItemInSlot(slot, 'player') }"
-                                    @dblclick="getItemInSlot(slot, 'player') && useItem(getItemInSlot(slot, 'player'))"
-                                    @mousedown="event => handleMouseDown(event, slot, 'player')"
-                                    @mousemove="event => showTooltip(event, slot, 'player')"
-                                    @mouseleave="hideTooltip"
-                                >
-                                    <span class="v-slot__key" v-if="slot <= 5">{{ slot }}</span>
-                                    <template v-if="getItemInSlot(slot, 'player')">
-                                        <span class="v-slot__count" v-if="getItemInSlot(slot, 'player').amount > 1">×{{ getItemInSlot(slot, 'player').amount }}</span>
-                                        <div class="v-slot__art"><img :src="'images/' + getItemInSlot(slot, 'player').image" alt="" draggable="false" /></div>
-                                        <div class="v-slot__name">{{ getItemInSlot(slot, 'player').label }}</div>
-                                        <div class="v-slot__wear" v-if="hasQuality(getItemInSlot(slot, 'player'))" :class="qualityClass(getItemInSlot(slot, 'player'))" :style="wearStyle(getItemInSlot(slot, 'player'))"></div>
-                                    </template>
-                                </div>
-                            </div>
-                        </div>
+                    <section class="inventory-section player-inventory-section v-panel v-screen-in">
+                        <div class="inventory-header" id="playerHeader"></div>
+                        <div class="inventory-grid"><div class="item-grid v-grid" id="playerGrid"></div></div>
                     </section>
 
                     <!-- Middle column: amount + actions -->
@@ -60,158 +26,28 @@
                         <div class="v-field">
                             <label for="transfer-amount">Amount</label>
                             <div class="input-wrapper">
-                                <input id="transfer-amount" class="v-input v-num" type="number" v-model="transferAmount" min="1" :placeholder="transferAmount === null ? 'Full stack' : ''" />
-                                <button @click="clearTransferAmount" class="clear-button" title="Clear amount" v-if="transferAmount !== null && transferAmount !== ''" v-html="svg('x')"></button>
+                                <input id="transfer-amount" class="v-input v-num" type="number" min="1" step="1" placeholder="Full stack" />
+                                <button class="clear-button" id="clearAmount" title="Clear amount" style="display: none"></button>
                             </div>
                         </div>
-                        <button class="v-btn v-btn--primary v-btn--block" :disabled="!selectedPlayerItem || selectedPlayerItem.useable === false" @click="useSelected"><span v-html="svg('hand')"></span>Use</button>
-                        <button class="v-btn v-btn--block" :disabled="!selectedPlayerItem" @click="giveSelected"><span v-html="svg('give')"></span>Give</button>
-                        <button class="v-btn v-btn--danger v-btn--block" :disabled="!selectedPlayerItem" @click="dropSelected"><span v-html="svg('drop')"></span>Drop</button>
-                        <div class="inv-mid__selected" v-if="selectedPlayerItem">
-                            <span class="v-faint">Selected</span>
-                            <b>{{ selectedPlayerItem.label }}</b>
-                        </div>
-                        <dl class="inv-keys">
-                            <dt><span class="v-kbd">Shift</span> + click</dt><dd>Split</dd>
-                            <dt>Right click</dt><dd>{{ isOtherInventoryEmpty ? 'Menu' : isShopInventory ? 'Buy' : 'Move' }}</dd>
-                            <dt><span class="v-kbd">Esc</span></dt><dd>Close</dd>
-                        </dl>
+                        <div id="midActions" style="display: contents"></div>
                     </div>
 
                     <!-- Other inventory: stash, trunk, glovebox, drop, shop, other player -->
-                    <section class="inventory-section other-inventory-section v-panel v-screen-in" v-if="!isOtherInventoryEmpty">
-                        <div class="inventory-header">
-                            <div>
-                                <div class="v-eyebrow">{{ otherInventoryKind }}</div>
-                                <div class="v-title">{{ otherInventoryLabel }}</div>
-                            </div>
-                            <div class="inv-weight" v-if="!isShopInventory">
-                                <div class="inv-weight__row">
-                                    <span>Weight</span>
-                                    <span class="v-num">{{ (otherInventoryWeight / 1000).toFixed(1) }} / {{ (otherInventoryMaxWeight / 1000).toFixed(1) }} kg</span>
-                                </div>
-                                <div class="v-meter" :class="otherWeightBarClass"><span :style="{ width: Math.min((otherInventoryWeight / otherInventoryMaxWeight) * 100, 100) + '%' }"></span></div>
-                            </div>
-                            <span class="v-chip v-chip--accent" v-else><span v-html="svg('cart')"></span>Shop</span>
-                        </div>
-                        <div class="inventory-grid">
-                            <div class="item-grid v-grid">
-                                <div
-                                    v-for="slot in otherInventorySlots"
-                                    :key="slot"
-                                    class="item-slot v-slot"
-                                    :data-slot="slot"
-                                    :class="{ 'is-selected': isSelectedSlot(slot, 'other'), 'is-filled': !!getItemInSlot(slot, 'other') }"
-                                    @mousedown="event => handleMouseDown(event, slot, 'other')"
-                                    @mousemove="event => showTooltip(event, slot, 'other')"
-                                    @mouseleave="hideTooltip"
-                                    @dragover.prevent
-                                >
-                                    <template v-if="getItemInSlot(slot, 'other')">
-                                        <span class="item-price" v-if="isShopInventory">${{ getItemInSlot(slot, 'other').price }}</span>
-                                        <span class="v-slot__count" v-if="isShopInventory || getItemInSlot(slot, 'other').amount > 1">×{{ getItemInSlot(slot, 'other').amount }}</span>
-                                        <div class="v-slot__art"><img :src="'images/' + getItemInSlot(slot, 'other').image" alt="" draggable="false" /></div>
-                                        <div class="v-slot__name">{{ getItemInSlot(slot, 'other').label }}</div>
-                                        <div class="v-slot__wear" v-if="hasQuality(getItemInSlot(slot, 'other'))" :class="qualityClass(getItemInSlot(slot, 'other'))" :style="wearStyle(getItemInSlot(slot, 'other'))"></div>
-                                    </template>
-                                </div>
-                            </div>
-                        </div>
+                    <section class="inventory-section other-inventory-section v-panel v-screen-in" id="otherSection" style="display: none">
+                        <div class="inventory-header" id="otherHeader"></div>
+                        <div class="inventory-grid"><div class="item-grid v-grid" id="otherGrid"></div></div>
                     </section>
                 </div>
 
-                <!-- Hover tooltip (replaces floating-vue) -->
-                <div class="inv-tooltip" v-if="isInventoryOpen && tooltipItem && !currentlyDraggingItem && !showContextMenu" :style="tooltip.style" v-html="generateTooltipContent(tooltipItem)"></div>
-
-                <!-- Hotbar popup -->
-                <div class="hotbar-container" v-if="showHotbar">
-                    <div class="hotbar v-panel">
-                        <div v-for="slot in 5" :key="slot" class="item-slot v-slot">
-                            <span class="v-slot__key">{{ slot }}</span>
-                            <template v-if="getHotbarItemInSlot(slot)">
-                                <span class="v-slot__count" v-if="getHotbarItemInSlot(slot).amount > 1">×{{ getHotbarItemInSlot(slot).amount }}</span>
-                                <div class="v-slot__art"><img :src="'images/' + getHotbarItemInSlot(slot).image" alt="" /></div>
-                                <div class="v-slot__name">{{ getHotbarItemInSlot(slot).label }}</div>
-                                <div class="v-slot__wear" v-if="hasQuality(getHotbarItemInSlot(slot))" :class="qualityClass(getHotbarItemInSlot(slot))" :style="wearStyle(getHotbarItemInSlot(slot))"></div>
-                            </template>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Item box: used / received / removed -->
-                <div class="notification-container" :class="{ 'is-raised': showHotbar || showRequiredItems }" v-if="showNotification">
-                    <div class="notification-slot v-panel" :class="'is-' + notificationType.toLowerCase()">
-                        <div class="item-slot v-slot">
-                            <div class="v-slot__art"><img :src="notificationImage" alt="" /></div>
-                        </div>
-                        <div class="notification-text">
-                            <div class="notification-title v-eyebrow"><span v-html="svg(notificationIcon)"></span>{{ notificationType }}</div>
-                            <div class="notification-label">{{ notificationText }}</div>
-                        </div>
-                        <div class="notification-amount v-num">×{{ notificationAmount }}</div>
-                    </div>
-                </div>
-
-                <!-- Required items bar -->
-                <div class="required-item-container" v-if="showRequiredItems">
-                    <div class="required-item v-panel">
-                        <div class="v-eyebrow required-item__title">Required</div>
-                        <div class="required-item__row">
-                            <div v-for="(item, index) in requiredItems" :key="index" class="item-slot v-slot">
-                                <div class="v-slot__art"><img :src="'images/' + item.image" alt="" /></div>
-                                <div class="v-slot__name">{{ item.label }}</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Weapon attachments -->
-                <div class="weapon-attachments v-panel v-screen-in" v-if="showWeaponAttachments && selectedWeapon">
-                    <div class="inventory-header">
-                        <div>
-                            <div class="v-eyebrow">Attachments</div>
-                            <div class="v-title">{{ selectedWeapon.label }}</div>
-                        </div>
-                        <button class="icon-button" title="Close" @click="closeWeaponAttachments" v-html="svg('x')"></button>
-                    </div>
-                    <div class="weapon-attachments__weapon">
-                        <img class="weapon" :src="'images/' + selectedWeapon.image" alt="" />
-                    </div>
-                    <div class="weapon-attachments__grid v-grid" v-if="selectedWeaponAttachments.length">
-                        <div class="attachment-slot v-slot" v-for="(attachment, i) in selectedWeaponAttachments" :key="i" :title="'Remove ' + (attachment.label || attachment.attachment)" @click="removeAttachment(attachment)">
-                            <div class="v-slot__art"><img :src="'images/' + attachment.attachment + '.png'" alt="" /></div>
-                            <div class="v-slot__name">{{ attachment.label || attachment.attachment }}</div>
-                        </div>
-                    </div>
-                    <div class="v-faint weapon-attachments__empty" v-else>No attachments fitted.</div>
-                    <div class="v-faint weapon-attachments__hint" v-if="selectedWeaponAttachments.length">Click an attachment to remove it.</div>
-                </div>
-
-                <!-- Context menu (right click with no other inventory open) -->
-                <ul v-if="showContextMenu" class="context-menu v-panel" :style="{ top: contextMenuPosition.top, left: contextMenuPosition.left }">
-                    <li v-if="contextMenuItem.useable" @click="useItem(contextMenuItem)"><span v-html="svg('hand')"></span>Use</li>
-                    <li @mouseover="showSubmenu = true" @mouseleave="showSubmenu = false">
-                        <span v-html="svg('give')"></span>Give<span class="context-menu__more" v-html="svg('chevron')"></span>
-                        <ul v-if="showSubmenu" class="submenu v-panel">
-                            <li @click="giveItem(contextMenuItem, 1)">Single</li>
-                            <li @click="giveItem(contextMenuItem, 'half')">Half</li>
-                            <li @click="giveItem(contextMenuItem, 'all')">All</li>
-                        </ul>
-                    </li>
-                    <li @mouseover="showSubmenu = true" @mouseleave="showSubmenu = false">
-                        <span v-html="svg('drop')"></span>Drop<span class="context-menu__more" v-html="svg('chevron')"></span>
-                        <ul v-if="showSubmenu" class="submenu v-panel">
-                            <li @click="dropItem(contextMenuItem, 1)">Single</li>
-                            <li @click="dropItem(contextMenuItem, 'half')">Half</li>
-                            <li @click="dropItem(contextMenuItem, 'all')">All</li>
-                        </ul>
-                    </li>
-                    <li @click="splitAndPlaceItem(contextMenuItem, 'player')"><span v-html="svg('split')"></span>Split</li>
-                    <li v-if="contextMenuItem.name.includes('weapon_')" @click="copySerial(contextMenuItem)"><span v-html="svg('copy')"></span>Copy Serial</li>
-                    <li v-if="contextMenuItem.name.includes('weapon_')" @click="openWeaponAttachments(contextMenuItem)"><span v-html="svg('wrench')"></span>Attachments</li>
-                </ul>
+                <div id="tooltip"></div>
+                <div id="hotbar"></div>
+                <div id="itemBox"></div>
+                <div id="required"></div>
+                <div id="attachments"></div>
+                <div id="contextMenu"></div>
             </div>
-            <!-- The drag ghost is appended here, inside the zoomed layer but outside Vue's tree -->
+            <!-- The drag ghost is placed here, inside the zoomed layer -->
             <div id="drag-layer"></div>
         </div>
     </body>
