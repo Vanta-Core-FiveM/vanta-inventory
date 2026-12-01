@@ -683,9 +683,11 @@ RegisterInventoryEvent('vanta-inventory:server:SetInventoryData', function(fromI
     if not Player then return end
 
     fromSlot, toSlot = math.tointeger(tonumber(fromSlot)), math.tointeger(tonumber(toSlot))
-    fromAmount, toAmount = ToItemAmount(fromAmount), ToItemAmount(toAmount)
-    -- whole numbers of at least 1: moving 0 used to leave a 0-amount item behind that still counted as owned
-    if not fromSlot or not toSlot or not fromAmount or not toAmount then return end
+    -- toAmount (how many to move) must be a whole number of at least 1: moving 0 used to leave a 0-amount
+    -- item behind that still counted as owned. fromAmount is ignored: the page sends what it expects to be
+    -- left in the source slot (0 for a whole stack), and the server uses its own count instead.
+    toAmount = ToItemAmount(toAmount)
+    if not fromSlot or not toSlot or not toAmount then return end
     if not isOpenFor(fromInventory, src) or not isOpenFor(toInventory, src) then return end
 
     local fromItem = getItem(fromInventory, src, fromSlot)

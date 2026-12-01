@@ -164,6 +164,15 @@ check('valid stack', slots(1)[1].amount == 5 and slots(1)[2] == nil)
 move(1, 'player', 'player', 1, 2, 5, 6)
 check('moving more than you have refused', slots(1)[1].amount == 5 and slots(1)[2] == nil)
 
+-- What the page really sends: fromAmount is what it expects to be left in the source slot
+move(1, 'player', 'player', 1, 6, 0, 5)
+check('whole-stack move as the page sends it (fromAmount 0)', slots(1)[1] == nil and slots(1)[6] and slots(1)[6].amount == 5)
+move(1, 'player', 'player', 6, 7, 3, 2)
+check('split as the page sends it (fromAmount = what is left)', slots(1)[6].amount == 3 and slots(1)[7] and slots(1)[7].amount == 2)
+move(1, 'player', 'player', 7, 6, 0, 2)
+check('stack back as the page sends it', slots(1)[6].amount == 5 and slots(1)[7] == nil)
+move(1, 'player', 'player', 6, 1, 0, 5)
+
 newPlayer(2, { item('id_card', 1, 1, { citizenid = 'A' }), item('id_card', 1, 2, { citizenid = 'B' }) })
 move(2, 'player', 'player', 1, 2, 1, 1)
 local a, b = slots(2)[1], slots(2)[2]
