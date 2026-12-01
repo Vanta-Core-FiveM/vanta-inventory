@@ -325,3 +325,8 @@ end
 
 RegisterKeyMapping('openInv', Lang:t('inf_mapping.opn_inv'), 'keyboard', Config.Keybinds.Open)
 RegisterKeyMapping('toggleHotbar', Lang:t('inf_mapping.tog_slots'), 'keyboard', Config.Keybinds.Hotbar)
+
+-- The page asks for the accent colour (Config.UI.Accent in vanta-core) once it has loaded
+RegisterNUICallback('vantaAccent', function(_, cb)
+    cb({ accent = exports['vanta-core']:GetUIAccent() })
+end)
