@@ -1,5 +1,5 @@
 Config = {
-    UseTarget = GetConvar('UseTarget', 'false') == 'true',
+    UseTarget = GetConvar('UseTarget', 'true') ~= 'false' and GetResourceState('vanta-target') ~= 'missing',
 
     MaxWeight = 120000,
     MaxSlots = 40,

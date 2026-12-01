@@ -43,6 +43,7 @@ function TriggerClientEvent(name, target, ...) sent[#sent + 1] = { name = name, 
 function TriggerEvent() end
 function GetCurrentResourceName() return 'vanta-inventory' end
 function GetConvar(_, default) return default end
+function GetResourceState(name) return name == 'vanta-target' and 'started' or 'missing' end
 function GetInvokingResource() return nil end
 function GetGameTimer() return now end
 function Wait() end
