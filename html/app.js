@@ -1,3 +1,38 @@
+// Opened in a normal browser (not FiveM): feed sample data so the page can be checked without the game.
+const IS_PREVIEW = typeof window.GetParentResourceName === "undefined";
+
+// ── Scale: the page is laid out for 1920x1080 and zoomed to the real screen height ──
+const uiRoot = document.getElementById("root");
+let uiZoom = 1;
+function fit() {
+    uiZoom = window.innerHeight / 1080;
+    uiRoot.style.zoom = uiZoom;
+    uiRoot.style.setProperty("--zoom", uiZoom);
+}
+window.addEventListener("resize", fit);
+fit();
+
+// Screen (event) coordinates -> coordinates inside the zoomed layer
+const toLocal = (px) => px / uiZoom;
+
+// ── NUI callbacks: same endpoints and JSON bodies as before (axios replaced by fetch) ──
+// Resolves to { data } like axios did: the callback's JSON reply, or its raw text if it isn't JSON.
+async function nuiPost(callback, body = {}) {
+    if (IS_PREVIEW) return { data: previewReply(callback, body) };
+    const response = await fetch(`https://${GetParentResourceName()}/${callback}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=UTF-8" },
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`${callback} failed with status ${response.status}`);
+    const text = await response.text();
+    try {
+        return { data: JSON.parse(text) };
+    } catch (e) {
+        return { data: text };
+    }
+}
+
 const InventoryContainer = Vue.createApp({
     data() {
         return this.getInitialState();
@@ -21,14 +56,15 @@ const InventoryContainer = Vue.createApp({
             }, 0);
             return isNaN(weight) ? 0 : weight;
         },
+        // Same thresholds as before (under 50% / under 75% / above), drawn with the Vanta meter tones
         weightBarClass() {
             const weightPercentage = (this.playerWeight / this.maxWeight) * 100;
             if (weightPercentage < 50) {
                 return "low";
             } else if (weightPercentage < 75) {
-                return "medium";
+                return "medium v-meter--warn";
             } else {
-                return "high";
+                return "high v-meter--danger";
             }
         },
         otherWeightBarClass() {
@@ -36,13 +72,35 @@ const InventoryContainer = Vue.createApp({
             if (weightPercentage < 50) {
                 return "low";
             } else if (weightPercentage < 75) {
-                return "medium";
+                return "medium v-meter--warn";
             } else {
-                return "high";
+                return "high v-meter--danger";
             }
         },
         shouldCenterInventory() {
             return this.isOtherInventoryEmpty;
+        },
+        // Eyebrow above the other inventory's title, from its name prefix
+        otherInventoryKind() {
+            const name = String(this.otherInventoryName || "");
+            if (name.startsWith("shop-")) return "Shop";
+            if (name.startsWith("trunk-")) return "Trunk";
+            if (name.startsWith("glovebox-")) return "Glovebox";
+            if (name.startsWith("drop-")) return "Ground";
+            if (name.startsWith("otherplayer-")) return "Player";
+            return "Storage";
+        },
+        // The player item the Use / Give / Drop buttons act on
+        selectedPlayerItem() {
+            if (this.selectedInventory !== "player" || this.selectedSlot === null) return null;
+            return this.getItemInSlot(this.selectedSlot, "player");
+        },
+        tooltipItem() {
+            if (this.tooltip.slot === null) return null;
+            return this.getItemInSlot(this.tooltip.slot, this.tooltip.inventory);
+        },
+        notificationIcon() {
+            return this.notificationType === "Received" ? "plus" : this.notificationType === "Used" ? "hand" : "trash";
         },
     },
     watch: {
@@ -104,6 +162,10 @@ const InventoryContainer = Vue.createApp({
                 ghostElement: null,
                 dragStartInventoryType: "player",
                 transferAmount: null,
+                // Selected slot (Use / Give / Drop buttons) and hover tooltip
+                selectedSlot: null,
+                selectedInventory: null,
+                tooltip: { slot: null, inventory: "player", style: {} },
             };
         },
         openInventory(data) {
@@ -212,7 +274,7 @@ const InventoryContainer = Vue.createApp({
             let inventoryName = this.otherInventoryName;
             Object.assign(this, this.getInitialState());
             try {
-                await axios.post(`https://${GetParentResourceName()}/CloseInventory`, { name: inventoryName });
+                await nuiPost("CloseInventory", { name: inventoryName });
             } catch (error) {
                 console.error("Error closing inventory:", error);
             }
@@ -241,6 +303,7 @@ const InventoryContainer = Vue.createApp({
             event.preventDefault();
             const itemInSlot = this.getItemInSlot(slot, inventory);
             if (event.button === 0) {
+                this.selectSlot(itemInSlot ? slot : null, inventory);
                 if (event.shiftKey && itemInSlot) {
                     this.splitAndPlaceItem(itemInSlot, inventory);
                 } else {
@@ -333,12 +396,14 @@ const InventoryContainer = Vue.createApp({
             const slotElement = event.target.closest(".item-slot");
             if (!slotElement) return;
             const ghostElement = this.createGhostElement(slotElement);
-            document.body.appendChild(ghostElement);
-            const offsetX = ghostElement.offsetWidth / 2;
-            const offsetY = ghostElement.offsetHeight / 2;
-            ghostElement.style.left = `${event.clientX - offsetX}px`;
-            ghostElement.style.top = `${event.clientY - offsetY}px`;
-            this.ghostElement = ghostElement;
+            // The ghost lives in the zoomed layer, so its position is in 1080p units
+            document.getElementById("drag-layer").appendChild(ghostElement);
+            const offsetX = parseFloat(ghostElement.style.width) / 2;
+            const offsetY = parseFloat(ghostElement.style.height) / 2;
+            ghostElement.style.left = `${toLocal(event.clientX) - offsetX}px`;
+            ghostElement.style.top = `${toLocal(event.clientY) - offsetY}px`;
+            this.ghostElement = Vue.markRaw(ghostElement);
+            this.hideTooltip();
             this.currentlyDraggingItem = item;
             this.currentlyDraggingSlot = slot;
             this.dragStartX = event.clientX;
@@ -348,6 +413,8 @@ const InventoryContainer = Vue.createApp({
         },
         createGhostElement(slotElement) {
             const ghostElement = slotElement.cloneNode(true);
+            ghostElement.classList.remove("is-selected", "error", "invalid-slot-highlight");
+            ghostElement.classList.add("dragged-item");
             ghostElement.style.position = "absolute";
             ghostElement.style.pointerEvents = "none";
             ghostElement.style.opacity = "0.7";
@@ -359,8 +426,8 @@ const InventoryContainer = Vue.createApp({
         },
         drag(event) {
             if (!this.currentlyDraggingItem) return;
-            const centeredX = event.clientX - this.ghostElement.offsetWidth / 2;
-            const centeredY = event.clientY - this.ghostElement.offsetHeight / 2;
+            const centeredX = toLocal(event.clientX) - parseFloat(this.ghostElement.style.width) / 2;
+            const centeredY = toLocal(event.clientY) - parseFloat(this.ghostElement.style.height) / 2;
             this.ghostElement.style.left = `${centeredX}px`;
             this.ghostElement.style.top = `${centeredY}px`;
         },
@@ -422,7 +489,7 @@ const InventoryContainer = Vue.createApp({
                 };
                 const draggingItem = this.currentlyDraggingItem;
                 try {
-                    const response = await axios.post(`https://${GetParentResourceName()}/DropItem`, {
+                    const response = await nuiPost("DropItem", {
                         ...newItem,
                         fromSlot: this.currentlyDraggingSlot,
                     });
@@ -446,7 +513,7 @@ const InventoryContainer = Vue.createApp({
         },
         clearDragData() {
             if (this.ghostElement) {
-                document.body.removeChild(this.ghostElement);
+                this.ghostElement.remove();
                 this.ghostElement = null;
             }
             this.currentlyDraggingItem = null;
@@ -532,7 +599,7 @@ const InventoryContainer = Vue.createApp({
         },
         async handlePurchase(targetSlot, sourceSlot, sourceItem, transferAmount) {
             try {
-                const response = await axios.post(`https://${GetParentResourceName()}/AttemptPurchase`, {
+                const response = await nuiPost("AttemptPurchase", {
                     item: sourceItem,
                     amount: transferAmount || sourceItem.amount,
                     shop: this.otherInventoryName,
@@ -614,7 +681,7 @@ const InventoryContainer = Vue.createApp({
                     };
 
                     try {
-                        const response = await axios.post(`https://${GetParentResourceName()}/DropItem`, {
+                        const response = await nuiPost("DropItem", {
                             ...newItem,
                             fromSlot: item.slot,
                         });
@@ -640,7 +707,7 @@ const InventoryContainer = Vue.createApp({
             const playerItemKey = Object.keys(this.playerInventory).find((key) => this.playerInventory[key] && this.playerInventory[key].slot === item.slot);
             if (playerItemKey) {
                 try {
-                    await axios.post(`https://${GetParentResourceName()}/UseItem`, {
+                    await nuiPost("UseItem", {
                         inventory: "player",
                         item: item,
                     });
@@ -691,8 +758,9 @@ const InventoryContainer = Vue.createApp({
                         }
                     }
                 }
-                const menuLeft = event.clientX;
-                const menuTop = event.clientY;
+                // Menu lives in the zoomed layer; keep it on screen (it is about 190 x 240 at 1080p)
+                const menuLeft = Math.min(toLocal(event.clientX), toLocal(window.innerWidth) - 200);
+                const menuTop = Math.min(toLocal(event.clientY), toLocal(window.innerHeight) - 250);
                 this.showContextMenu = true;
                 this.contextMenuPosition = {
                     top: `${menuTop}px`,
@@ -730,7 +798,7 @@ const InventoryContainer = Vue.createApp({
                     }
 
                     try {
-                        const response = await axios.post(`https://${GetParentResourceName()}/GiveItem`, {
+                        const response = await nuiPost("GiveItem", {
                             item: selectedItem,
                             amount: amountToGive,
                             slot: selectedItem.slot,
@@ -810,7 +878,7 @@ const InventoryContainer = Vue.createApp({
             if (slotElement) {
                 slotElement.classList.add("error");
             }
-            axios.post(`https://${GetParentResourceName()}/PlayDropFail`, {}).catch((error) => {
+            nuiPost("PlayDropFail", {}).catch((error) => {
                 console.error("Error playing drop fail:", error);
             });
             setTimeout(() => {
@@ -840,8 +908,7 @@ const InventoryContainer = Vue.createApp({
             if (!this.showWeaponAttachments) {
                 this.selectedWeapon = this.contextMenuItem;
                 this.showWeaponAttachments = true;
-                axios
-                    .post(`https://${GetParentResourceName()}/GetWeaponData`, JSON.stringify({ weapon: this.selectedWeapon.name, ItemData: this.selectedWeapon }))
+                nuiPost("GetWeaponData", { weapon: this.selectedWeapon.name, ItemData: this.selectedWeapon })
                     .then((response) => {
                         const data = response.data;
                         if (data.AttachmentData !== null && data.AttachmentData !== undefined) {
@@ -867,8 +934,7 @@ const InventoryContainer = Vue.createApp({
             if (index !== -1) {
                 this.selectedWeaponAttachments.splice(index, 1);
             }
-            axios
-                .post(`https://${GetParentResourceName()}/RemoveAttachment`, JSON.stringify({ AttachmentData: attachment, WeaponData: this.selectedWeapon }))
+            nuiPost("RemoveAttachment", { AttachmentData: attachment, WeaponData: this.selectedWeapon })
                 .then((response) => {
                     this.selectedWeapon = response.data.WeaponData;
                     if (response.data.Attachments) {
@@ -889,8 +955,10 @@ const InventoryContainer = Vue.createApp({
             if (!item) {
                 return "";
             }
-            let content = `<div class="custom-tooltip"><div class="tooltip-header">${item.label}</div><hr class="tooltip-divider">`;
             const description = item.info && item.info.description ? item.info.description.replace(/\n/g, "<br>") : item.description ? item.description.replace(/\n/g, "<br>") : "No description available.";
+            let content = `<div class="tip__head"><div class="tip__art"><img src="images/${item.image}" alt="" /></div>`;
+            content += `<div class="tip__text"><div class="tip__title">${item.label}</div><div class="tip__desc">${description}</div></div></div>`;
+            content += `<dl class="tip__rows">`;
             if (item.info && Object.keys(item.info).length > 0 && item.info.display !== false) {
                 for (const [key, value] of Object.entries(item.info)) {
                     if (key !== "description" && key !== "display") {
@@ -898,14 +966,81 @@ const InventoryContainer = Vue.createApp({
                         if (key === "attachments") {
                             valueStr = Object.keys(value).length > 0 ? "true" : "false";
                         }
-                        content += `<div class="tooltip-info"><span class="tooltip-info-key">${this.formatKey(key)}:</span> ${valueStr}</div>`;
+                        content += `<dt>${this.formatKey(key)}</dt><dd>${valueStr}</dd>`;
                     }
                 }
             }
-            content += `<div class="tooltip-description">${description}</div>`;
-            content += `<div class="tooltip-weight"><i class="fas fa-weight-hanging"></i> ${item.weight !== undefined && item.weight !== null ? (item.weight / 1000).toFixed(1) : "N/A"}kg</div>`;
-            content += `</div>`;
+            if (item.amount !== undefined) {
+                content += `<dt>Amount</dt><dd class="v-num">${item.amount}</dd>`;
+            }
+            content += `<dt>Weight</dt><dd class="v-num">${item.weight !== undefined && item.weight !== null ? (item.weight / 1000).toFixed(1) : "N/A"} kg</dd>`;
+            if (this.isShopInventory && this.tooltip.inventory === "other" && item.price !== undefined) {
+                content += `<dt>Price</dt><dd class="v-num tip__price">$${item.price}</dd>`;
+            }
+            content += `</dl>`;
             return content;
+        },
+        // ── Presentation helpers (no protocol involved) ──
+        svg(name) {
+            return icon(name);
+        },
+        hasQuality(item) {
+            return !!(item && item.info && typeof item.info === "object" && "quality" in item.info);
+        },
+        qualityClass(item) {
+            const quality = item.info.quality;
+            return quality > 75 ? "high" : quality > 25 ? "medium" : "low";
+        },
+        wearStyle(item) {
+            const quality = Math.max(0, Math.min(100, Number(item.info.quality) || 0));
+            return { right: `calc(8px + (100% - 16px) * ${(100 - quality) / 100})` };
+        },
+        selectSlot(slot, inventory) {
+            this.selectedSlot = slot;
+            this.selectedInventory = slot === null ? null : inventory;
+        },
+        isSelectedSlot(slot, inventory) {
+            return this.selectedSlot === slot && this.selectedInventory === inventory && !!this.getItemInSlot(slot, inventory);
+        },
+        showTooltip(event, slot, inventory) {
+            if (this.currentlyDraggingItem || !this.getItemInSlot(slot, inventory)) {
+                this.hideTooltip();
+                return;
+            }
+            // Positioned in the zoomed 1080p layer; flips to the other side of the cursor near the screen edges
+            const x = toLocal(event.clientX);
+            const y = toLocal(event.clientY);
+            const width = toLocal(window.innerWidth);
+            const height = toLocal(window.innerHeight);
+            const style = {};
+            if (x > width - 280) style.right = `${width - x + 14}px`;
+            else style.left = `${x + 16}px`;
+            if (y > height * 0.6) style.bottom = `${height - y + 14}px`;
+            else style.top = `${y + 16}px`;
+            this.tooltip = { slot, inventory, style };
+        },
+        hideTooltip() {
+            if (this.tooltip.slot !== null) this.tooltip = { slot: null, inventory: "player", style: {} };
+        },
+        // Middle column buttons: the same actions as the context menu, on the selected player item.
+        // The amount field picks how many (empty = the whole stack, like dragging).
+        selectedAmount() {
+            const amount = Number(this.transferAmount);
+            return this.transferAmount === null || this.transferAmount === "" || !(amount > 0) ? "all" : amount;
+        },
+        useSelected() {
+            if (this.selectedPlayerItem) this.useItem(this.selectedPlayerItem);
+        },
+        giveSelected() {
+            if (this.selectedPlayerItem) this.giveItem(this.selectedPlayerItem, this.selectedAmount());
+        },
+        dropSelected() {
+            if (this.selectedPlayerItem) this.dropItem(this.selectedPlayerItem, this.selectedAmount());
+        },
+        closeWeaponAttachments() {
+            this.showWeaponAttachments = false;
+            this.selectedWeapon = null;
+            this.selectedWeaponAttachments = [];
         },
         formatKey(key) {
             return key.replace(/_/g, " ").charAt(0).toUpperCase() + key.slice(1);
@@ -914,8 +1049,7 @@ const InventoryContainer = Vue.createApp({
             let fromInventoryName = fromInventory === "other" ? this.otherInventoryName : fromInventory;
             let toInventoryName = toInventory === "other" ? this.otherInventoryName : toInventory;
 
-            axios
-                .post(`https://${GetParentResourceName()}/SetInventoryData`, {
+            nuiPost("SetInventoryData", {
                     fromInventory: fromInventoryName,
                     toInventory: toInventoryName,
                     fromSlot,
@@ -973,5 +1107,118 @@ const InventoryContainer = Vue.createApp({
     },
 });
 
-InventoryContainer.use(FloatingVue);
 InventoryContainer.mount("#app");
+
+// ── Preview mode (page opened in a normal browser, no FiveM) ──────────────────────────────
+// Sends the same `message` events the Lua client sends, with sample items, and answers the NUI
+// callbacks locally. URL hash picks a scene: #trunk (default), #shop, #pockets, #hotbar, #popups.
+// Press I to reopen the inventory after closing it with Escape / Tab.
+function previewItem(slot, name, label, amount, weight, extra = {}) {
+    return { slot, name, label, amount, weight, image: `${name}.png`, type: "item", useable: true, unique: false, shouldClose: false, info: {}, description: "", ...extra };
+}
+
+const PREVIEW_PLAYER = [
+    previewItem(1, "phone", "Phone", 1, 700, { unique: true, description: "Stay connected." }),
+    previewItem(2, "water_bottle", "Bottle of Water", 3, 500, { description: "For all the thirsty out there." }),
+    previewItem(3, "sandwich", "Sandwich", 2, 200, { description: "Nice bread for your stomach." }),
+    previewItem(4, "weapon_pistol", "Walther P99", 1, 1000, {
+        type: "weapon",
+        unique: true,
+        shouldClose: true,
+        description: "A small firearm designed to be held in one hand.",
+        info: { serie: "12ABC3DE456FGHI", quality: 82, ammo: 12, attachments: [{ component: "COMPONENT_AT_PI_FLSH", label: "Flashlight" }] },
+    }),
+    previewItem(5, "radio", "Radio", 1, 2000, { unique: true, description: "You can communicate with this through a signal." }),
+    previewItem(7, "id_card", "ID Card", 1, 0, {
+        unique: true,
+        useable: true,
+        description: "A card containing all your information.",
+        info: { citizenid: "ABC12345", firstname: "Jane", lastname: "Doe", birthdate: "1995-04-12", gender: 1, nationality: "United States" },
+    }),
+    previewItem(8, "bandage", "Bandage", 6, 100, { description: "A bandage works every time." }),
+    previewItem(11, "lockpick", "Lockpick", 2, 300, { description: "Very useful if you lose your keys a lot." }),
+    previewItem(13, "markedbills", "Marked Money", 4, 1000, { unique: true, useable: false, description: "Money?", info: { worth: 1850 } }),
+    previewItem(16, "weapon_crowbar", "Crowbar", 1, 1000, { type: "weapon", unique: true, info: { serie: "88CRW4B0R", quality: 21 } }),
+];
+
+const PREVIEW_TRUNK = [
+    previewItem(1, "repairkit", "Repairkit", 1, 2500, { description: "A nice toolbox with stuff to repair your vehicle." }),
+    previewItem(2, "water_bottle", "Bottle of Water", 12, 500, { description: "For all the thirsty out there." }),
+    previewItem(6, "firstaid", "First Aid", 2, 2500, { description: "You can use this First Aid kit to get people back on their feet." }),
+    previewItem(7, "tosti", "Grilled Cheese Sandwich", 4, 200, { description: "Nice to eat." }),
+    previewItem(9, "goldbar", "Gold Bar", 3, 7000, { useable: false, description: "Looks pretty expensive to me." }),
+];
+
+const PREVIEW_SHOP = [
+    previewItem(1, "water_bottle", "Bottle of Water", 50, 500, { price: 2 }),
+    previewItem(2, "sandwich", "Sandwich", 50, 200, { price: 3 }),
+    previewItem(3, "tosti", "Grilled Cheese Sandwich", 50, 200, { price: 4 }),
+    previewItem(4, "cola", "Cola", 50, 500, { price: 2 }),
+    previewItem(5, "coffee", "Coffee", 50, 200, { price: 3 }),
+    previewItem(6, "twerks_candy", "Twerks", 50, 100, { price: 2 }),
+    previewItem(7, "snikkel_candy", "Snikkel", 50, 100, { price: 2 }),
+    previewItem(8, "bandage", "Bandage", 50, 100, { price: 25 }),
+    previewItem(9, "lockpick", "Lockpick", 20, 300, { price: 120 }),
+];
+
+function previewReply(callback, body) {
+    console.info(`[preview] NUI callback ${callback}`, body);
+    switch (callback) {
+        case "DropItem":
+            return "drop-1";
+        case "AttemptPurchase":
+        case "GiveItem":
+            return true;
+        case "GetWeaponData":
+            return {
+                WeaponData: { name: body.weapon },
+                AttachmentData: [
+                    { attachment: "clip_attachment", label: "Extended Clip" },
+                    { attachment: "flashlight_attachment", label: "Flashlight" },
+                    { attachment: "suppressor_attachment", label: "Suppressor" },
+                ],
+            };
+        case "RemoveAttachment":
+            return {
+                WeaponData: body.WeaponData,
+                itemInfo: { name: body.AttachmentData.attachment, label: body.AttachmentData.label, image: `${body.AttachmentData.attachment}.png`, weight: 1000, info: {}, useable: false },
+            };
+        default:
+            return "ok";
+    }
+}
+
+function previewOpen() {
+    const scene = location.hash.replace("#", "") || "trunk";
+    const send = (data) => window.dispatchEvent(new MessageEvent("message", { data: JSON.parse(JSON.stringify(data)) }));
+    const open = { action: "open", inventory: PREVIEW_PLAYER, slots: 40, maxweight: 120000 };
+    if (scene === "shop") open.other = { name: "shop-247supermarket", label: "24/7 Supermarket", maxweight: 900000, slots: PREVIEW_SHOP.length, inventory: PREVIEW_SHOP };
+    else if (scene === "trunk") open.other = { name: "trunk-VNT042", label: "Sultan · VNT 042", maxweight: 250000, slots: 30, inventory: PREVIEW_TRUNK };
+
+    if (scene === "hotbar" || scene === "popups") {
+        send({ action: "toggleHotbar", open: true, items: PREVIEW_PLAYER.filter((item) => item.slot <= 5).sort((a, b) => a.slot - b.slot) });
+        if (scene === "popups") {
+            send({ action: "requiredItem", toggle: true, items: [{ item: "lockpick", label: "Lockpick", image: "lockpick.png" }, { item: "repairkit", label: "Repairkit", image: "repairkit.png" }] });
+            const boxes = [["add", "water_bottle", "Bottle of Water", 3], ["use", "bandage", "Bandage", 1], ["remove", "lockpick", "Lockpick", 1]];
+            boxes.forEach(([type, name, label, amount], i) =>
+                setTimeout(() => send({ action: "itemBox", type, amount, item: { name, label, image: `${name}.png` } }), i * 3200)
+            );
+        }
+        return;
+    }
+    send(open);
+}
+
+if (IS_PREVIEW) {
+    document.body.classList.add("is-preview");
+    previewOpen();
+    window.addEventListener("hashchange", () => {
+        window.dispatchEvent(new MessageEvent("message", { data: { action: "toggleHotbar", open: false } }));
+        window.dispatchEvent(new MessageEvent("message", { data: { action: "requiredItem", toggle: false } }));
+        window.dispatchEvent(new MessageEvent("message", { data: { action: "close" } }));
+        setTimeout(previewOpen, 150);
+    });
+    window.addEventListener("keydown", (event) => {
+        if (event.key.toLowerCase() === "i" && event.target.tagName !== "INPUT") previewOpen();
+    });
+}

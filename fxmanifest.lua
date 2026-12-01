@@ -38,7 +38,10 @@ files {
     'html/index.html',
     'html/main.css',
     'html/app.js',
+    'html/vanta.css',
+    'html/icons.js',
     'html/images/*.png',
+    'html/images/*.PNG', -- some item pictures use an upper-case extension; Linux servers match case
 }
 
 dependencies {

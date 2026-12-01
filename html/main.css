@@ -1,592 +1,571 @@
-@import url("https://fonts.googleapis.com/css2?family=Exo+2:wght@300;400;500;600;700&display=swap");
+/*
+ * vanta-inventory page styles, built on vanta.css (tokens + .v-panel / .v-slot / .v-grid / .v-btn ...).
+ * Everything is laid out for a 1920x1080 screen; app.js zooms #root to the real screen height.
+ * No web fonts or other requests: system fonts from --v-font.
+ */
 
-:root {
-    /* Dark Theme Colors from Style Guide */
-    --primary: #f44336;
-    --on-primary: #ffffff;
-    --primary-container: #ffdad6;
-    --on-primary-container: #410002;
-    --secondary: #d32f2f;
-    --on-secondary: #ffffff;
-    --secondary-container: #ffdad5;
-    --on-secondary-container: #410001;
-    --tertiary: #ff8a65;
-    --on-tertiary: #ffffff;
-    --tertiary-container: #ffdacc;
-    --on-tertiary-container: #410002;
-    --surface: #1c1b1f;
-    --on-surface: #e6e1e5;
-    --surface-container-lowest: #0f0d13;
-    --surface-container-low: #1d1b20;
-    --surface-container: #211f26;
-    --surface-container-high: #2b2930;
-    --surface-container-highest: #36343b;
-    --error: #b3261e;
-    --on-error: #ffffff;
-    --error-container: #93000a;
-    --on-error-container: #ffdad5;
-    --outline: #79747e;
-    --outline-variant: #49454f;
-    --success: #9bd880;
-    --on-success: #193800;
-    --success-container: #275000;
-    --on-success-container: #b6f397;
-    --warning: #ffba47;
-    --on-warning: #422b00;
-    --warning-container: #5f3f00;
-    --on-warning-container: #ffddb0;
-    --info: #b3c5ff;
-    --on-info: #002a77;
-    --info-container: #003ea7;
-    --on-info-container: #dae1ff;
-    --scrim: rgba(0, 0, 0, 0.6);
-    --shadow: rgba(0, 0, 0, 0.15);
-
-    /* Shape values */
-    --radius-small: 8px;
-    --radius-medium: 12px;
-    --radius-large: 16px;
-
-    /* Typography */
-    --font-primary: "Exo 2", sans-serif;
-    --font-weight-regular: 400;
-    --font-weight-medium: 500;
-    --font-weight-bold: 700;
-
-    /* Elevation */
-    --elevation-1: 0px 1px 3px 1px rgba(0, 0, 0, 0.15);
-    --elevation-2: 0px 2px 6px 2px rgba(0, 0, 0, 0.15);
-    --elevation-3: 0px 4px 8px 3px rgba(0, 0, 0, 0.15);
-
-    /* Tooltip */
-    --v-popper-theme-background-color: var(--surface-container-high);
-    --v-popper-theme-text-color: var(--on-surface);
-    --v-popper-theme-border-radius: var(--radius-small);
-    --v-popper-theme-padding: 12px;
-    --v-popper-theme-box-shadow: var(--elevation-2);
-}
-
+html,
 body {
     margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
 }
 
-div {
-    font-family: var(--font-primary);
+/* Preview mode only (page opened in a normal browser): a dark stand-in for the game */
+body.is-preview {
+    background:
+        radial-gradient(60% 50% at 20% 85%, rgba(255, 170, 80, 0.14), transparent 70%),
+        radial-gradient(40% 35% at 80% 75%, rgba(80, 140, 255, 0.12), transparent 70%),
+        linear-gradient(180deg, #0d1020 0%, #141024 45%, #1b1413 100%);
 }
 
-::-webkit-scrollbar {
-    display: none;
+#root {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
 }
 
 #app {
-    height: 100vh;
-    width: 100vw;
+    position: absolute;
+    inset: 0;
 }
 
+#drag-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 100;
+}
+
+img {
+    -webkit-user-drag: none;
+}
+
+/* ── Inventory screen: player panel · middle column · other panel ── */
+
 .inventory-container {
-    height: 100%;
-    width: 100%;
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: 560px 150px 560px;
+    grid-template-rows: 1fr;
+    justify-content: center;
+    align-items: center;
+    gap: 20px;
+    background: radial-gradient(80% 80% at 50% 50%, rgba(5, 5, 8, 0.35), rgba(5, 5, 8, 0.55));
+}
+
+/* Only the player inventory: keep it centred, middle column on its right */
+.inventory-container.is-single {
+    grid-template-columns: 150px 560px 150px;
+}
+.inventory-container.is-single .player-inventory-section {
+    grid-column: 2;
+    grid-row: 1;
+}
+.inventory-container.is-single .inv-mid {
+    grid-column: 3;
+    grid-row: 1;
 }
 
 .inventory-section {
-    position: absolute;
-    top: 50vh;
-    width: 28vw;
-    height: 47.16vh;
-    transform: translateY(-50%);
-    display: flex;
-    flex-direction: column;
-}
-
-.player-inventory-section {
-    left: 14vw;
-}
-
-.other-inventory-section {
-    right: 14vw;
-}
-
-.centered-inventory-section {
-    left: 50vw;
-    transform: translate(-50%, -50%);
+    padding: 16px;
+    display: grid;
+    gap: 14px;
+    align-self: center;
+    min-width: 0;
 }
 
 .inventory-header {
-    box-sizing: border-box;
-    width: 100%;
-    height: fit-content;
-    font-weight: var(--font-weight-bold);
-    color: var(--on-surface);
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    background-color: rgba(30, 30, 30, 0.6);
-    border: 1px solid rgba(80, 80, 80, 0.5);
-    box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.5);
-    padding: 0px 10px 10px;
-    margin-bottom: 8px;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+}
+.inventory-header > div:first-child {
+    min-width: 0;
+}
+.inventory-header .v-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.inventory-header .v-chip svg {
+    width: 12px;
+    height: 12px;
 }
 
+.inv-weight {
+    display: grid;
+    gap: 6px;
+    min-width: 170px;
+    flex: none;
+}
+.inv-weight__row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--v-text-2);
+}
+
+/* 5 columns; 8 rows (40 slots) fit, larger inventories scroll */
 .inventory-grid {
-    flex-grow: 1;
+    max-height: 862px;
+    overflow-y: auto;
     overflow-x: hidden;
-    overflow-y: scroll;
+    margin: -4px;
+    padding: 4px;
+    scrollbar-width: thin;
 }
-
-.labels-container {
-    display: flex;
-    width: 100%;
+.inventory-grid::-webkit-scrollbar {
+    width: 6px;
 }
-
-.inventory-label {
-    flex-grow: 1;
+.inventory-grid::-webkit-scrollbar-track {
+    background: transparent;
+}
+.inventory-grid::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 99px;
 }
 
 .item-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-    align-content: flex-start;
-    width: 100%;
-    box-sizing: border-box;
-    justify-content: flex-start;
+    --cols: 5;
 }
 
-.item-slot {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: calc(20% - 1.6px);
-    height: 10vh;
-    background-color: rgba(30, 30, 30, 0.6);
-    border: 1px solid rgba(80, 80, 80, 0.5);
-    box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.5);
-    box-sizing: border-box;
+.inventory-section .v-slot.is-filled {
+    cursor: grab;
 }
 
-.item-slot-img {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 80%;
-    height: 80%;
+/* Wear bar = weapon / item quality */
+.v-slot__wear.medium {
+    background: var(--v-warning);
+}
+.v-slot__wear.low {
+    background: var(--v-danger);
 }
 
-.item-slot-img img {
-    width: 75%;
-    height: auto;
-    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5));
-}
-
-.item-slot-key {
-    font-weight: var(--font-weight-bold);
-    color: var(--on-primary-container);
-    position: absolute;
-    top: 5px;
-    left: 5px;
-    width: 20px;
-    height: 20px;
-    background-color: var(--primary-container);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: var(--elevation-1);
-}
-
-.item-slot-amount {
-    font-size: 0.7vh;
-    color: var(--on-surface);
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    width: 20px;
-    height: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.7);
-}
-
-.item-slot:hover {
-    border-color: rgba(100, 100, 100, 0.8);
-    background-color: rgba(40, 40, 40, 0.7);
-}
-
-.item-slot:empty {
-    background-color: rgba(30, 30, 30, 0.3);
-    border: 1px solid rgba(80, 80, 80, 0.3);
-}
-
+/* Shop price */
 .item-price {
-    font-size: 0.7vh;
-    color: var(--on-surface);
     position: absolute;
     top: 5px;
-    left: 5px;
-    width: 20px;
-    height: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    left: 6px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font: 700 11px/1.2 var(--v-font);
+    font-variant-numeric: tabular-nums;
+    color: var(--v-accent-hi);
+    background: var(--v-accent-soft);
+    border: 1px solid var(--v-accent-line);
 }
 
-.item-slot-label {
-    position: absolute;
-    white-space: nowrap;
-    bottom: 0;
-    height: 1vh;
-    width: 100%;
-    background-color: var(--primary-container);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    box-shadow: var(--elevation-1);
-}
-
-.item-slot-durability {
-    position: absolute;
-    bottom: 0vh;
-    width: 100%;
-    height: 6px;
-    background-color: var(--surface-container-high);
-}
-
-.item-slot-durability-fill {
-    height: 100%;
-    transition: width 0.2s;
-}
-
-.item-slot-durability-fill.high {
-    background-color: var(--success);
-}
-
-.item-slot-durability-fill.medium {
-    background-color: var(--warning);
-}
-
-.item-slot-durability-fill.low {
-    background-color: var(--error);
-}
-
-.item-slot-label > p {
-    text-transform: uppercase;
-    font-weight: var(--font-weight-bold);
-    color: var(--on-primary-container);
-    font-size: 0.7vh;
-    text-align: center;
-}
-
+/* Failed move / purchase */
 @keyframes item-error-shake {
-    0%   { transform: translateX(0); }
-    5%   { transform: translateX(-3px); }
-    15%  { transform: translateX(2px);  }
-    25%  { transform: translateX(-2px); }
-    35%  { transform: translateX(2px);  }
-    45%  { transform: translateX(-1px); }
-    50%  { transform: translateX(0); background-color: var(--error-container); }
+    0% { transform: translateX(0); }
+    5% { transform: translateX(-3px); }
+    15% { transform: translateX(2px); }
+    25% { transform: translateX(-2px); }
+    35% { transform: translateX(2px); }
+    45% { transform: translateX(-1px); }
+    50% { transform: translateX(0); }
 }
-
 .item-slot.error {
     animation: item-error-shake 1s ease-out forwards;
+    border-color: color-mix(in oklab, var(--v-danger) 60%, transparent);
+    background: color-mix(in oklab, var(--v-danger) 14%, transparent);
+}
+.invalid-slot-highlight {
+    border-color: var(--v-danger);
 }
 
-/* Weight Bar Styles */
-
-.current-weight > p {
-    text-align: right;
-    padding-right: 5px;
+/* The slot being dragged (a clone of the slot, see app.js startDrag) */
+.dragged-item {
+    border-color: var(--v-accent-line);
+    background: var(--v-panel-solid);
+    box-shadow: 0 0 0 3px var(--v-accent-soft), var(--v-shadow);
 }
 
-.weight-bar {
-    width: 100%;
-    background-color: var(--surface-container-high);
-}
+/* ── Middle column ── */
 
-.weight-bar-fill {
-    height: 5px;
-    transition: width 0.2s;
-}
-
-.weight-bar-fill.low {
-    background-color: var(--success);
-}
-
-.weight-bar-fill.medium {
-    background-color: var(--warning);
-}
-
-.weight-bar-fill.high {
-    background-color: var(--error);
-}
-
-/* Hotbar */
-
-.hotbar-container {
-    display: flex;
-    justify-content: center;
-    position: fixed;
-    bottom: 0;
-    left: 50%;
-    transform: translateX(-50%);
-    padding-bottom: 3vh;
-}
-
-.hotbar {
-    display: flex;
-    justify-content: space-between;
-    width: 25vw;
-    padding: 0 10px;
-}
-
-.notification-container {
-    display: flex;
-    justify-content: center;
-    position: fixed;
-    bottom: 2vh;
-    left: 50%;
-    transform: translate(-50%);
-}
-
-.notification-slot {
-    position: relative;
-    width: 10vh;
-    height: 10vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    background-color: rgba(30, 30, 30, 0.6);
-    border: 1px solid rgba(80, 80, 80, 0.5);
-    box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.5);
-}
-
-.notification-title {
-    color: var(--on-surface);
-    align-self: flex-start;
-    margin-top: 5px;
-    margin-left: 5px;
-}
-
-.notification-title p {
-    margin: 0;
-    padding: 0;
-    font-size: 0.7vh;
-}
-
-.required-item-container {
-    display: flex;
-    justify-content: center;
-    position: fixed;
-    bottom: 2vh;
-    left: 50%;
-    transform: translate(-50%);
-}
-
-.required-item {
-    display: flex;
-    justify-content: center;
-    width: 25vw;
-    padding: 0 10px;
-}
-
-.required-item .item-slot {
-    margin-left: 10px;
-}
-
-.context-menu {
-    position: absolute;
-    font-size: 1vh;
-    background-color: var(--surface-container-high);
-    border: 1px solid var(--outline);
-    z-index: 1000;
-    width: fit-content;
-    cursor: pointer;
-    color: var(--on-surface);
-    list-style-type: none;
-    margin: 0;
-    padding: 0;
-    box-shadow: var(--elevation-3);
-}
-
-.context-menu li {
-    padding: 8px 12px;
-    display: flex;
-    align-items: center;
-}
-
-.context-menu li:hover {
-    background-color: var(--surface-container-highest);
-}
-
-.submenu {
-    position: absolute;
-    top: 0;
-    left: 100%;
-    font-size: 0.9vh;
-    background-color: var(--surface-container-high);
-    border: 1px solid var(--outline);
-    list-style-type: none;
-    margin: 0;
-    padding: 0;
-    display: none;
-    box-shadow: var(--elevation-3);
-    z-index: 1001;
-}
-
-.context-menu li:hover .submenu {
-    display: block;
-}
-
-.submenu li {
-    padding: 8px 12px;
-    display: flex;
-    align-items: center;
-}
-
-.submenu li:hover {
-    background-color: var(--surface-container-highest);
-}
-
-/* Input Container */
-
-.input-container {
-    position: absolute;
-    width: 4%;
-    top: calc(26% + ((47.16% - 3vh) / 2));
-    left: 50%;
-    transform: translate(-50%, -50%);
-    background-color: var(--surface-container-high);
-    padding: 10px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    box-shadow: var(--elevation-2);
+.inv-mid {
+    display: grid;
+    gap: 10px;
+    align-content: center;
+    align-self: center;
 }
 
 .input-wrapper {
-    display: flex;
-    align-items: center;
+    position: relative;
 }
-
-.input-container input {
-    border: none;
-    background-color: transparent;
-    color: var(--on-surface);
-    font-size: 1vh;
-    font-family: var(--font-primary);
-    width: 85%;
-    outline: none;
+.input-wrapper .v-input {
+    width: 100%;
     text-align: center;
-    flex: 1;
+    -moz-appearance: textfield;
+}
+.input-wrapper .v-input::placeholder {
+    color: var(--v-text-3);
+    font-size: 12px;
+}
+.input-wrapper .v-input::-webkit-outer-spin-button,
+.input-wrapper .v-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
 }
 
-.clear-button {
-    margin-left: 5px;
-    background-color: transparent;
-    border: none;
-    color: var(--on-surface);
+.clear-button,
+.icon-button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--v-text-3);
     cursor: pointer;
 }
-
-.clear-button .fas {
-    color: var(--on-surface);
+.clear-button {
+    position: absolute;
+    top: 8px;
+    right: 6px;
+}
+.clear-button:hover,
+.icon-button:hover {
+    color: var(--v-text);
+    background: var(--v-surface-hover);
+}
+.clear-button svg,
+.icon-button svg {
+    width: 14px;
+    height: 14px;
 }
 
-.v-popper--theme-tooltip .v-popper__inner {
-    background-color: var(--surface-container-high) !important;
-    color: var(--on-surface) !important;
-    border-radius: var(--radius-small) !important;
-    padding: 12px !important;
-    box-shadow: var(--elevation-2) !important;
-    max-width: 20vw !important;
+.inv-mid .v-btn span {
+    display: inline-grid;
+}
+.v-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+    pointer-events: none;
 }
 
-.v-popper--theme-tooltip .v-popper__arrow-outer {
-    border-color: var(--surface-container-high) !important;
+.inv-mid__selected {
+    display: grid;
+    gap: 2px;
+    padding: 8px 10px;
+    border-radius: var(--v-radius-sm);
+    background: var(--v-surface);
+    border: 1px solid var(--v-border);
+    font-size: 12px;
+    text-align: center;
 }
+.inv-mid__selected b {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.inv-keys {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 8px;
+    margin: 6px 0 0;
+    font-size: 11px;
+    color: var(--v-text-3);
+    align-items: center;
+}
+.inv-keys dd {
+    margin: 0;
+    text-align: right;
+    color: var(--v-text-2);
+}
+.inv-keys .v-kbd {
+    min-width: 0;
+    height: 20px;
+    padding: 0 5px;
+    font-size: 10px;
+}
+
+/* ── Tooltip ── */
+
+.inv-tooltip {
+    position: absolute;
+    z-index: 60;
+    width: 250px;
+    padding: 12px 14px;
+    pointer-events: none;
+    background: var(--v-panel-solid);
+    border: 1px solid var(--v-border-strong);
+    border-radius: var(--v-radius);
+    box-shadow: var(--v-shadow);
+    animation: v-rise 0.15s var(--v-ease) both;
+}
+.tip__head {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+.tip__art {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 4px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--v-accent-soft), rgba(255, 255, 255, 0.04));
+    border: 1px solid var(--v-border-strong);
+}
+.tip__art img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.tip__text {
+    min-width: 0;
+}
+.tip__title {
+    font-weight: 650;
+}
+.tip__desc {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--v-text-3);
+}
+.tip__rows {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 12px;
+    margin: 10px 0 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--v-border);
+    font-size: 12px;
+}
+.tip__rows dt {
+    color: var(--v-text-3);
+}
+.tip__rows dd {
+    margin: 0;
+    text-align: right;
+    color: var(--v-text-2);
+    overflow-wrap: anywhere;
+}
+.tip__rows dd.tip__price {
+    color: var(--v-accent-hi);
+    font-weight: 650;
+}
+
+/* ── Context menu ── */
+
+.context-menu {
+    position: absolute;
+    z-index: 50;
+    display: grid;
+    gap: 2px;
+    min-width: 180px;
+    margin: 0;
+    padding: 6px;
+    list-style: none;
+    background: var(--v-panel-solid);
+    animation: v-rise 0.15s var(--v-ease) both;
+}
+.context-menu li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 9px;
+    color: var(--v-text-2);
+    font-weight: 550;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.12s var(--v-ease), color 0.12s var(--v-ease);
+}
+.context-menu li > span {
+    display: inline-grid;
+}
+.context-menu li svg {
+    width: 15px;
+    height: 15px;
+    color: var(--v-text-3);
+}
+.context-menu li:hover {
+    background: var(--v-accent-soft);
+    color: var(--v-text);
+}
+.context-menu li:hover > span svg {
+    color: var(--v-accent-hi);
+}
+.context-menu__more {
+    margin-left: auto;
+}
+.submenu {
+    position: absolute;
+    top: -6px;
+    left: 100%;
+    display: none;
+    gap: 2px;
+    min-width: 120px;
+    margin: 0;
+    padding: 6px;
+    list-style: none;
+    background: var(--v-panel-solid);
+    z-index: 51;
+}
+.context-menu li:hover > .submenu {
+    display: grid;
+}
+
+/* ── Hotbar popup ── */
+
+.hotbar-container {
+    position: absolute;
+    left: 50%;
+    bottom: 36px;
+    transform: translateX(-50%);
+}
+.hotbar,
+.notification-slot,
+.required-item {
+    animation: v-rise 0.25s var(--v-ease) both;
+}
+.hotbar {
+    display: grid;
+    grid-template-columns: repeat(5, 88px);
+    gap: 8px;
+    padding: 10px;
+}
+
+/* ── Item box: used / received / removed ── */
+
+.notification-container {
+    position: absolute;
+    left: 50%;
+    bottom: 36px;
+    transform: translateX(-50%);
+    transition: bottom 0.25s var(--v-ease);
+}
+.notification-container.is-raised {
+    bottom: 170px;
+}
+.notification-slot {
+    --tone: var(--v-accent-hi);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 260px;
+    padding: 10px 16px 10px 10px;
+}
+.notification-slot.is-received { --tone: var(--v-success); }
+.notification-slot.is-removed { --tone: var(--v-danger); }
+.notification-slot .v-slot {
+    width: 56px;
+    flex: none;
+}
+.notification-slot .v-slot__art {
+    inset: 14%;
+}
+.notification-text {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+.notification-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--tone);
+}
+.notification-title span {
+    display: inline-grid;
+}
+.notification-title svg {
+    width: 12px;
+    height: 12px;
+}
+.notification-label {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 220px;
+}
+.notification-amount {
+    margin-left: auto;
+    padding-left: 8px;
+    font-weight: 700;
+    color: var(--v-text-2);
+}
+
+/* ── Required items bar ── */
+
+.required-item-container {
+    position: absolute;
+    left: 50%;
+    bottom: 300px; /* above the hotbar (36px) and the raised item box (170px): all three can show at once */
+    transform: translateX(-50%);
+}
+.required-item {
+    display: grid;
+    gap: 8px;
+    padding: 10px;
+}
+.required-item__title {
+    padding-left: 2px;
+}
+.required-item__row {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 88px;
+    gap: 8px;
+}
+
+/* ── Weapon attachments ── */
 
 .weapon-attachments {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 12vw;
-    height: 21vh;
-    border-radius: 50%;
-    margin: 0 auto;
-    top: 50%;
-    left: 15%;
     position: absolute;
-    transform: translate(-50%, -50%);
+    left: 40px;
+    top: 0;
+    bottom: 0;
+    margin: auto 0;
+    height: fit-content;
+    z-index: 40;
+    width: 260px;
+    padding: 16px;
+    display: grid;
+    gap: 14px;
 }
-
-.weapon {
-    position: absolute;
-    width: 100px;
-    height: 100px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
+.weapon-attachments__weapon {
+    display: grid;
+    place-items: center;
+    height: 120px;
+    border-radius: var(--v-radius);
+    background: radial-gradient(60% 60% at 50% 50%, var(--v-accent-soft), transparent 75%), var(--v-surface);
+    border: 1px solid var(--v-border);
 }
-
+.weapon-attachments__weapon .weapon {
+    max-width: 80%;
+    max-height: 90px;
+    object-fit: contain;
+}
+.weapon-attachments__grid {
+    --cols: 3;
+}
 .attachment-slot {
-    position: absolute;
-    width: 100px;
-    height: 100px;
-    background-color: var(--surface-container);
-    border-radius: 50%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    box-shadow: var(--elevation-1);
+    cursor: pointer;
 }
-
-.attachment-slot img {
-    width: 75%;
-    height: auto;
+.attachment-slot:hover {
+    border-color: color-mix(in oklab, var(--v-danger) 50%, transparent);
+    background: color-mix(in oklab, var(--v-danger) 10%, transparent);
 }
-
-.attachment-slot:nth-child(0) {
-    transform: rotate(0deg) translate(150px) rotate(0deg);
-}
-
-.attachment-slot:nth-child(1) {
-    transform: rotate(0deg) translate(150px) rotate(0deg);
-}
-
-.attachment-slot:nth-child(2) {
-    transform: rotate(60deg) translate(150px) rotate(-60deg);
-}
-
-.attachment-slot:nth-child(3) {
-    transform: rotate(120deg) translate(150px) rotate(-120deg);
-}
-
-.attachment-slot:nth-child(4) {
-    transform: rotate(180deg) translate(150px) rotate(-180deg);
-}
-
-.attachment-slot:nth-child(5) {
-    transform: rotate(240deg) translate(150px) rotate(-240deg);
-}
-
-.attachment-slot:nth-child(6) {
-    transform: rotate(300deg) translate(150px) rotate(-300deg);
-}
-
-.attachment-slot:nth-child(7) {
-    transform: rotate(0deg) translate(150px) rotate(0deg);
-}
-
-.invalid-slot-highlight {
-    border: 2px solid var(--error);
-}
-
-.dragged-item {
-    position: fixed;
-    pointer-events: none;
-    z-index: 1000;
-    opacity: 0.8;
-    box-shadow: var(--elevation-2);
+.weapon-attachments__empty,
+.weapon-attachments__hint {
+    font-size: 12px;
+    text-align: center;
 }
