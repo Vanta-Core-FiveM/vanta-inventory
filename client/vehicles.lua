@@ -6,7 +6,7 @@ end
 
 local function OpenTrunk(vehicle)
     local animDict = 'amb@prop_human_bum_bin@idle_b'
-    QBCore.Functions.RequestAnimDict(animDict)
+    Core.Functions.RequestAnimDict(animDict)
     TaskPlayAnim(PlayerPedId(), animDict, 'idle_d', 4.0, 4.0, -1, 50, 0, false, false, false)
     if IsBackEngine(GetEntityModel(vehicle)) then
         SetVehicleDoorOpen(vehicle, 4, false, false)
@@ -16,10 +16,10 @@ local function OpenTrunk(vehicle)
 end
 
 function CloseTrunk()
-    local vehicle, distance = QBCore.Functions.GetClosestVehicle()
+    local vehicle, distance = Core.Functions.GetClosestVehicle()
     if vehicle == 0 or distance > 5 then return end
     local animDict = 'amb@prop_human_bum_bin@idle_b'
-    QBCore.Functions.RequestAnimDict(animDict)
+    Core.Functions.RequestAnimDict(animDict)
     TaskPlayAnim(PlayerPedId(), animDict, 'exit', 4.0, 4.0, -1, 50, 0, false, false, false)
     if IsBackEngine(GetEntityModel(vehicle)) then
         SetVehicleDoorShut(vehicle, 4, false)
@@ -30,21 +30,20 @@ end
 
 -- Callbacks
 
-QBCore.Functions.CreateClientCallback('qb-inventory:client:vehicleCheck', function(cb)
+Core.Functions.CreateClientCallback('vanta-inventory:client:vehicleCheck', function(cb)
     local ped = PlayerPedId()
 
     -- Glovebox
+    -- Answers with the kind of storage and the vehicle's network id; the server checks both and builds the
+    -- inventory name itself.
     local inVehicle = GetVehiclePedIsIn(ped, false)
     if inVehicle ~= 0 then
-        local plate = GetVehicleNumberPlateText(inVehicle)
-        local class = GetVehicleClass(inVehicle)
-        local inventory = 'glovebox-' .. plate
-        cb(inventory, class)
+        cb('glovebox', NetworkGetNetworkIdFromEntity(inVehicle), GetVehicleClass(inVehicle))
         return
     end
 
     -- Trunk
-    local vehicle, distance = QBCore.Functions.GetClosestVehicle()
+    local vehicle, distance = Core.Functions.GetClosestVehicle()
     if vehicle ~= 0 and distance < 5 then
         local pos = GetEntityCoords(ped)
         local dimensionMin, dimensionMax = GetModelDimensions(GetEntityModel(vehicle))
@@ -53,12 +52,11 @@ QBCore.Functions.CreateClientCallback('qb-inventory:client:vehicleCheck', functi
         if #(pos - trunkpos) < 1.5 then
             if GetVehicleDoorLockStatus(vehicle) < 2 then
                 OpenTrunk(vehicle)
-                local class = GetVehicleClass(vehicle)
-                local plate = GetVehicleNumberPlateText(vehicle)
-                local inventory = 'trunk-' .. plate
-                cb(inventory, class)
+                cb('trunk', NetworkGetNetworkIdFromEntity(vehicle), GetVehicleClass(vehicle))
+                return
             else
-                QBCore.Functions.Notify(Lang:t('notify.vlocked'), 'error')
+                Core.Functions.Notify(Lang:t('notify.vlocked'), 'error')
+                cb(nil) -- answer so the server isn't left waiting
                 return
             end
         end

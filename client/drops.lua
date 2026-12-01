@@ -6,18 +6,18 @@ CurrentDrop = nil
 -- Functions
 
 function GetDrops()
-    QBCore.Functions.TriggerCallback('qb-inventory:server:GetCurrentDrops', function(drops)
+    Core.Functions.TriggerCallback('vanta-inventory:server:GetCurrentDrops', function(drops)
         if not drops then return end
         for k, v in pairs(drops) do
             local bag = NetworkGetEntityFromNetworkId(v.entityId)
             if DoesEntityExist(bag) then
-                exports['qb-target']:AddTargetEntity(bag, {
+                exports['vanta-target']:AddTargetEntity(bag, {
                     options = {
                         {
                             icon = 'fas fa-backpack',
                             label = Lang:t('menu.o_bag'),
                             action = function()
-                                TriggerServerEvent('qb-inventory:server:openDrop', k)
+                                TriggerServerEvent('vanta-inventory:server:openDrop', k)
                                 CurrentDrop = k
                             end,
                         },
@@ -31,25 +31,25 @@ end
 
 -- Events
 
-RegisterNetEvent('qb-inventory:client:removeDropTarget', function(dropId)
+RegisterInventoryEvent('vanta-inventory:client:removeDropTarget', function(dropId)
     while not NetworkDoesNetworkIdExist(dropId) do Wait(10) end
     local bag = NetworkGetEntityFromNetworkId(dropId)
     while not DoesEntityExist(bag) do Wait(10) end
-    exports['qb-target']:RemoveTargetEntity(bag)
+    exports['vanta-target']:RemoveTargetEntity(bag)
 end)
 
-RegisterNetEvent('qb-inventory:client:setupDropTarget', function(dropId)
+RegisterInventoryEvent('vanta-inventory:client:setupDropTarget', function(dropId)
     while not NetworkDoesNetworkIdExist(dropId) do Wait(10) end
     local bag = NetworkGetEntityFromNetworkId(dropId)
     while not DoesEntityExist(bag) do Wait(10) end
     local newDropId = 'drop-' .. dropId
-    exports['qb-target']:AddTargetEntity(bag, {
+    exports['vanta-target']:AddTargetEntity(bag, {
         options = {
             {
                 icon = 'fa-solid fa-suitcase',
                 label = Lang:t('menu.o_bag'),
                 action = function()
-                    TriggerServerEvent('qb-inventory:server:openDrop', newDropId)
+                    TriggerServerEvent('vanta-inventory:server:openDrop', newDropId)
                     CurrentDrop = newDropId
                 end,
             },
@@ -58,11 +58,12 @@ RegisterNetEvent('qb-inventory:client:setupDropTarget', function(dropId)
                 label = Lang:t('menu.p_bag'),
                 action = function()
                     if IsPedArmed(PlayerPedId(), 4) then
-                        return QBCore.Functions.Notify(Lang:t('notify.nogunbag'), "error", 5500)
+                        return Core.Functions.Notify(Lang:t('notify.nogunbag'), "error", 5500)
                     end
                     if HoldingDrop then
-                        return QBCore.Functions.Notify(Lang:t('notify.hasbag'), "error", 5500)
+                        return Core.Functions.Notify(Lang:t('notify.hasbag'), "error", 5500)
                     end
+                    TriggerServerEvent('vanta-inventory:server:pickupDrop', newDropId) -- the server records who carries it
                     AttachEntityToEntity(
                         bag,
                         PlayerPedId(),
@@ -78,7 +79,7 @@ RegisterNetEvent('qb-inventory:client:setupDropTarget', function(dropId)
                     bagObject = bag
                     HoldingDrop = true
                     heldDrop = newDropId
-                    exports['qb-core']:DrawText(Lang:t('interaction.drop_bag'))
+                    exports['vanta-core']:DrawText(Lang:t('interaction.drop_bag'))
                 end,
             }
         },
@@ -89,7 +90,7 @@ end)
 -- NUI Callbacks
 
 RegisterNUICallback('DropItem', function(item, cb)
-    QBCore.Functions.TriggerCallback('qb-inventory:server:createDrop', function(dropId)
+    Core.Functions.TriggerCallback('vanta-inventory:server:createDrop', function(dropId)
         if dropId then
             while not NetworkDoesNetworkIdExist(dropId) do Wait(10) end
             local bag = NetworkGetEntityFromNetworkId(dropId)
@@ -116,8 +117,8 @@ CreateThread(function()
                 local x, y, z = table.unpack(coords + forward * 0.57)
                 SetEntityCoords(bagObject, x, y, z - 0.9, false, false, false, false)
                 FreezeEntityPosition(bagObject, true)
-                exports['qb-core']:HideText()
-                TriggerServerEvent('qb-inventory:server:updateDrop', heldDrop, coords)
+                exports['vanta-core']:HideText()
+                TriggerServerEvent('vanta-inventory:server:updateDrop', heldDrop) -- the server uses its own position for the player
                 HoldingDrop = false
                 bagObject = nil
                 heldDrop = nil

@@ -212,7 +212,7 @@ const InventoryContainer = Vue.createApp({
             let inventoryName = this.otherInventoryName;
             Object.assign(this, this.getInitialState());
             try {
-                await axios.post("https://qb-inventory/CloseInventory", { name: inventoryName });
+                await axios.post(`https://${GetParentResourceName()}/CloseInventory`, { name: inventoryName });
             } catch (error) {
                 console.error("Error closing inventory:", error);
             }
@@ -422,7 +422,7 @@ const InventoryContainer = Vue.createApp({
                 };
                 const draggingItem = this.currentlyDraggingItem;
                 try {
-                    const response = await axios.post("https://qb-inventory/DropItem", {
+                    const response = await axios.post(`https://${GetParentResourceName()}/DropItem`, {
                         ...newItem,
                         fromSlot: this.currentlyDraggingSlot,
                     });
@@ -532,7 +532,7 @@ const InventoryContainer = Vue.createApp({
         },
         async handlePurchase(targetSlot, sourceSlot, sourceItem, transferAmount) {
             try {
-                const response = await axios.post("https://qb-inventory/AttemptPurchase", {
+                const response = await axios.post(`https://${GetParentResourceName()}/AttemptPurchase`, {
                     item: sourceItem,
                     amount: transferAmount || sourceItem.amount,
                     shop: this.otherInventoryName,
@@ -614,7 +614,7 @@ const InventoryContainer = Vue.createApp({
                     };
 
                     try {
-                        const response = await axios.post("https://qb-inventory/DropItem", {
+                        const response = await axios.post(`https://${GetParentResourceName()}/DropItem`, {
                             ...newItem,
                             fromSlot: item.slot,
                         });
@@ -640,7 +640,7 @@ const InventoryContainer = Vue.createApp({
             const playerItemKey = Object.keys(this.playerInventory).find((key) => this.playerInventory[key] && this.playerInventory[key].slot === item.slot);
             if (playerItemKey) {
                 try {
-                    await axios.post("https://qb-inventory/UseItem", {
+                    await axios.post(`https://${GetParentResourceName()}/UseItem`, {
                         inventory: "player",
                         item: item,
                     });
@@ -730,7 +730,7 @@ const InventoryContainer = Vue.createApp({
                     }
 
                     try {
-                        const response = await axios.post("https://qb-inventory/GiveItem", {
+                        const response = await axios.post(`https://${GetParentResourceName()}/GiveItem`, {
                             item: selectedItem,
                             amount: amountToGive,
                             slot: selectedItem.slot,
@@ -810,7 +810,7 @@ const InventoryContainer = Vue.createApp({
             if (slotElement) {
                 slotElement.classList.add("error");
             }
-            axios.post("https://qb-inventory/PlayDropFail", {}).catch((error) => {
+            axios.post(`https://${GetParentResourceName()}/PlayDropFail`, {}).catch((error) => {
                 console.error("Error playing drop fail:", error);
             });
             setTimeout(() => {
@@ -841,7 +841,7 @@ const InventoryContainer = Vue.createApp({
                 this.selectedWeapon = this.contextMenuItem;
                 this.showWeaponAttachments = true;
                 axios
-                    .post("https://qb-inventory/GetWeaponData", JSON.stringify({ weapon: this.selectedWeapon.name, ItemData: this.selectedWeapon }))
+                    .post(`https://${GetParentResourceName()}/GetWeaponData`, JSON.stringify({ weapon: this.selectedWeapon.name, ItemData: this.selectedWeapon }))
                     .then((response) => {
                         const data = response.data;
                         if (data.AttachmentData !== null && data.AttachmentData !== undefined) {
@@ -868,7 +868,7 @@ const InventoryContainer = Vue.createApp({
                 this.selectedWeaponAttachments.splice(index, 1);
             }
             axios
-                .post("https://qb-inventory/RemoveAttachment", JSON.stringify({ AttachmentData: attachment, WeaponData: this.selectedWeapon }))
+                .post(`https://${GetParentResourceName()}/RemoveAttachment`, JSON.stringify({ AttachmentData: attachment, WeaponData: this.selectedWeapon }))
                 .then((response) => {
                     this.selectedWeapon = response.data.WeaponData;
                     if (response.data.Attachments) {
@@ -915,7 +915,7 @@ const InventoryContainer = Vue.createApp({
             let toInventoryName = toInventory === "other" ? this.otherInventoryName : toInventory;
 
             axios
-                .post("https://qb-inventory/SetInventoryData", {
+                .post(`https://${GetParentResourceName()}/SetInventoryData`, {
                     fromInventory: fromInventoryName,
                     toInventory: toInventoryName,
                     fromSlot,

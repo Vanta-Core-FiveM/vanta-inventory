@@ -22,6 +22,8 @@ Config = {
     CleanupDropTime = 15,    -- in minutes
     CleanupDropInterval = 1, -- in minutes
 
+    MaxSnowballs = 10,       -- most snowballs a player can carry from picking up snow
+
     ItemDropObject = `bkr_prop_duffel_bag_01a`,
     ItemDropObjectBone = 28422,
     ItemDropObjectOffset = {

@@ -59,7 +59,7 @@ local function resolveInventoryContext(inventory, id, player)
     if not inventory or not id then return end
     local inventoryType = GetInventoryType(inventory)
     if inventoryType == 'player' then
-        player = player or exports['qb-core']:GetPlayer(id)
+        player = player or exports['vanta-core']:GetPlayer(id)
         return inventoryType, buildPlayerInventory(player)
     end
     if inventoryType == 'drop' then return inventoryType, Drops[id] end
@@ -184,7 +184,7 @@ end
 function RefreshInventorySnapshot(payload, field, identifier)
     if not payload or not payload[field] then return payload end
     if GetInventoryType(identifier) ~= 'player' then return payload end
-    local player = exports['qb-core']:GetPlayer(identifier)
+    local player = exports['vanta-core']:GetPlayer(identifier)
     payload[field] = buildPlayerInventory(player)
     return payload
 end

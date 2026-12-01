@@ -1,4 +1,4 @@
-QBCore = exports['qb-core']:GetCoreObject()
+Core = exports['vanta-core']:GetCoreObject()
 Inventories = {}
 Drops = {}
 InventoryViewers = {}
@@ -15,6 +15,10 @@ Events = {
 }
 
 CreateThread(function()
+    -- Create the inventories table if it doesn't exist (waits for Vanta Core's own database setup first)
+    local ok, err = exports['vanta-core']:ExecuteSqlFile(GetCurrentResourceName(), 'vanta-inventory.sql')
+    if not ok then print(('^1[%s] could not create the inventories table: %s^0'):format(GetCurrentResourceName(), tostring(err))) end
+
     MySQL.query('SELECT * FROM inventories', {}, function(result)
         if result and #result > 0 then
             for i = 1, #result do
@@ -33,7 +37,7 @@ end)
 CreateThread(function()
     while true do
         for k, v in pairs(Drops) do
-            if v and (v.createdTime + (Config.CleanupDropTime * 60) < os.time()) and not Drops[k].isOpen then
+            if v and (v.createdTime + (Config.CleanupDropTime * 60) < os.time()) and not Drops[k].isOpen and not v.heldBy then
                 local entity = NetworkGetEntityFromNetworkId(v.entityId)
                 if DoesEntityExist(entity) then DeleteEntity(entity) end
                 Drops[k] = nil
@@ -42,6 +46,16 @@ CreateThread(function()
         Wait(Config.CleanupDropInterval * 60000)
     end
 end)
+
+--- A whole number of at least 1 from client input, or nil. Clients used to be able to send 0, negative,
+--- fractional or missing amounts; splitting off 0 left a 0-amount item that HasItem still counted.
+--- @param value any
+--- @return integer|nil
+function ToItemAmount(value)
+    local amount = math.tointeger(tonumber(value))
+    if amount and amount >= 1 then return amount end
+    return nil
+end
 
 -- Handlers
 
@@ -73,70 +87,70 @@ AddEventHandler('txAdmin:events:serverShuttingDown', function()
     end
 end)
 
-RegisterNetEvent('QBCore:Server:UpdateObject', function()
+RegisterNetEvent('Vanta:Server:UpdateObject', function()
     if source ~= '' then return end
-    QBCore = exports['qb-core']:GetCoreObject()
+    Core = exports['vanta-core']:GetCoreObject()
 end)
 
-AddEventHandler('QBCore:Server:PlayerLoaded', function(Player)
-    QBCore.Functions.AddPlayerMethod(Player.PlayerData.source, 'AddItem', function(item, amount, slot, info, reason)
+AddEventHandler('Vanta:Server:PlayerLoaded', function(Player)
+    Core.Functions.AddPlayerMethod(Player.PlayerData.source, 'AddItem', function(item, amount, slot, info, reason)
         return AddItem(Player.PlayerData.source, item, amount, slot, info, reason)
     end)
 
-    QBCore.Functions.AddPlayerMethod(Player.PlayerData.source, 'RemoveItem', function(item, amount, slot, reason)
+    Core.Functions.AddPlayerMethod(Player.PlayerData.source, 'RemoveItem', function(item, amount, slot, reason)
         return RemoveItem(Player.PlayerData.source, item, amount, slot, reason)
     end)
 
-    QBCore.Functions.AddPlayerMethod(Player.PlayerData.source, 'GetItemBySlot', function(slot)
+    Core.Functions.AddPlayerMethod(Player.PlayerData.source, 'GetItemBySlot', function(slot)
         return GetItemBySlot(Player.PlayerData.source, slot)
     end)
 
-    QBCore.Functions.AddPlayerMethod(Player.PlayerData.source, 'GetItemByName', function(item)
+    Core.Functions.AddPlayerMethod(Player.PlayerData.source, 'GetItemByName', function(item)
         return GetItemByName(Player.PlayerData.source, item)
     end)
 
-    QBCore.Functions.AddPlayerMethod(Player.PlayerData.source, 'GetItemsByName', function(item)
+    Core.Functions.AddPlayerMethod(Player.PlayerData.source, 'GetItemsByName', function(item)
         return GetItemsByName(Player.PlayerData.source, item)
     end)
 
-    QBCore.Functions.AddPlayerMethod(Player.PlayerData.source, 'ClearInventory', function(filterItems)
+    Core.Functions.AddPlayerMethod(Player.PlayerData.source, 'ClearInventory', function(filterItems)
         ClearInventory(Player.PlayerData.source, filterItems)
     end)
 
-    QBCore.Functions.AddPlayerMethod(Player.PlayerData.source, 'SetInventory', function(items)
+    Core.Functions.AddPlayerMethod(Player.PlayerData.source, 'SetInventory', function(items)
         SetInventory(Player.PlayerData.source, items)
     end)
 end)
 
 AddEventHandler('onResourceStart', function(resourceName)
     if resourceName ~= GetCurrentResourceName() then return end
-    local Players = QBCore.Functions.GetQBPlayers()
+    local Players = Core.Functions.GetQBPlayers()
     for k in pairs(Players) do
-        QBCore.Functions.AddPlayerMethod(k, 'AddItem', function(item, amount, slot, info, reason)
+        Core.Functions.AddPlayerMethod(k, 'AddItem', function(item, amount, slot, info, reason)
             return AddItem(k, item, amount, slot, info, reason)
         end)
 
-        QBCore.Functions.AddPlayerMethod(k, 'RemoveItem', function(item, amount, slot, reason)
+        Core.Functions.AddPlayerMethod(k, 'RemoveItem', function(item, amount, slot, reason)
             return RemoveItem(k, item, amount, slot, reason)
         end)
 
-        QBCore.Functions.AddPlayerMethod(k, 'GetItemBySlot', function(slot)
+        Core.Functions.AddPlayerMethod(k, 'GetItemBySlot', function(slot)
             return GetItemBySlot(k, slot)
         end)
 
-        QBCore.Functions.AddPlayerMethod(k, 'GetItemByName', function(item)
+        Core.Functions.AddPlayerMethod(k, 'GetItemByName', function(item)
             return GetItemByName(k, item)
         end)
 
-        QBCore.Functions.AddPlayerMethod(k, 'GetItemsByName', function(item)
+        Core.Functions.AddPlayerMethod(k, 'GetItemsByName', function(item)
             return GetItemsByName(k, item)
         end)
 
-        QBCore.Functions.AddPlayerMethod(k, 'ClearInventory', function(filterItems)
+        Core.Functions.AddPlayerMethod(k, 'ClearInventory', function(filterItems)
             ClearInventory(k, filterItems)
         end)
 
-        QBCore.Functions.AddPlayerMethod(k, 'SetInventory', function(items)
+        Core.Functions.AddPlayerMethod(k, 'SetInventory', function(items)
             SetInventory(k, items)
         end)
 
@@ -183,7 +197,7 @@ function checkWeapon(source, item)
     local currentWeapon = item
     local ped = GetPlayerPed(source)
     local weapon = GetSelectedPedWeapon(ped)
-    local weaponInfo = QBCore.Shared.Weapons[weapon]
+    local weaponInfo = Core.Shared.Weapons[weapon]
     local info = {}
 
     if type(item) == 'table' then
@@ -199,36 +213,44 @@ end
 
 -- Events
 
-RegisterNetEvent('qb-inventory:server:openVending', function(data)
+RegisterInventoryEvent('vanta-inventory:server:openVending', function()
     local src = source
-    local Player = QBCore.Functions.GetPlayer(src)
+    local Player = Core.Functions.GetPlayer(src)
     if not Player then return end
+    -- Each player gets their own vending shop at their own (server-side) position. It used to be one shared
+    -- shop placed wherever the client said, which let anyone buy from it anywhere.
+    local shopName = 'vending-' .. src
     CreateShop({
-        name = 'vending',
+        name = shopName,
         label = 'Vending Machine',
-        coords = data.coords,
+        coords = GetEntityCoords(GetPlayerPed(src)),
         slots = #Config.VendingItems,
         items = Config.VendingItems
     })
-    OpenShop(src, 'vending')
+    OpenShop(src, shopName)
 end)
 
-RegisterNetEvent('qb-inventory:server:closeInventory', function(inventory)
+RegisterInventoryEvent('vanta-inventory:server:closeInventory', function(inventory)
     local src = source
-    local QBPlayer = QBCore.Functions.GetPlayer(src)
+    local QBPlayer = Core.Functions.GetPlayer(src)
     if not QBPlayer then return end
     Player(source).state.inv_busy = false
+    if type(inventory) ~= 'string' then return end
     if inventory:find('shop%-') then return end
+    -- Only the player who has an inventory open may close it. Closing someone else's let a second player
+    -- open the same stash or drop at the same time.
     if inventory:find('^otherplayer%-') then
         local targetId = tonumber(inventory:match('^otherplayer%-(.+)'))
+        if not targetId or InventoryViewers[targetId] ~= src then return end
         InventoryViewers[targetId] = nil
         Player(targetId).state.inv_busy = false
         return
     end
     if Drops[inventory] then
+        if Drops[inventory].isOpen ~= src then return end
         Drops[inventory].isOpen = false
         if #Drops[inventory].items == 0 and not Drops[inventory].isOpen then -- if no listeed items in the drop on close
-            TriggerClientEvent('qb-inventory:client:removeDropTarget', -1, Drops[inventory].entityId)
+            TriggerClientEvent('vanta-inventory:client:removeDropTarget', -1, Drops[inventory].entityId)
             Wait(500)
             local entity = NetworkGetEntityFromNetworkId(Drops[inventory].entityId)
             if DoesEntityExist(entity) then DeleteEntity(entity) end
@@ -236,28 +258,29 @@ RegisterNetEvent('qb-inventory:server:closeInventory', function(inventory)
         end
         return
     end
-    if not Inventories[inventory] then return end
+    if not Inventories[inventory] or Inventories[inventory].isOpen ~= src then return end
     Inventories[inventory].isOpen = false
     SaveInventoryItems(inventory)
 end)
 
-RegisterNetEvent('qb-inventory:server:useItem', function(item)
+RegisterInventoryEvent('vanta-inventory:server:useItem', function(item)
     local src = source
+    if type(item) ~= 'table' then return end
     local itemData = GetItemBySlot(src, item.slot)
-    if not itemData then return end
-    local itemInfo = QBCore.Shared.Items[itemData.name]
+    if not itemData or (tonumber(itemData.amount) or 0) < 1 then return end
+    local itemInfo = Core.Shared.Items[itemData.name]
     if itemData.type == 'weapon' then
-        local hookData = buildHookData('ItemUsed', source, exports['qb-core']:GetPlayer(source), itemData)
-        if TriggerHook('ItemUsed', item.type, hookData) == false then return end
+        local hookData = buildHookData('ItemUsed', source, exports['vanta-core']:GetPlayer(source), itemData)
+        if TriggerHook('ItemUsed', itemData.type, hookData) == false then return end -- the server's item type, not the client's
         TriggerClientEvent('qb-weapons:client:UseWeapon', src, itemData, itemData.info.quality and itemData.info.quality > 0)
-        TriggerClientEvent('qb-inventory:client:ItemBox', src, itemInfo, 'use')
+        TriggerClientEvent('vanta-inventory:client:ItemBox', src, itemInfo, 'use')
         TriggerListener('ItemUsed', item.type, hookData)
     elseif itemData.name == 'id_card' then
         if UseItem(itemData.name, src, itemData) == false then return end
-        TriggerClientEvent('qb-inventory:client:ItemBox', source, itemInfo, 'use')
+        TriggerClientEvent('vanta-inventory:client:ItemBox', source, itemInfo, 'use')
         local playerPed = GetPlayerPed(src)
         local playerCoords = GetEntityCoords(playerPed)
-        local players = QBCore.Functions.GetPlayers()
+        local players = Core.Functions.GetPlayers()
         local info = itemData.info or item.info or {}
         local gender = info.gender == 0 and 'Male' or 'Female'
         for _, v in pairs(players) do
@@ -280,10 +303,10 @@ RegisterNetEvent('qb-inventory:server:useItem', function(item)
         end
     elseif itemData.name == 'driver_license' then
         if UseItem(itemData.name, src, itemData) == false then return end
-        TriggerClientEvent('qb-inventory:client:ItemBox', src, itemInfo, 'use')
+        TriggerClientEvent('vanta-inventory:client:ItemBox', src, itemInfo, 'use')
         local playerPed = GetPlayerPed(src)
         local playerCoords = GetEntityCoords(playerPed)
-        local players = QBCore.Functions.GetPlayers()
+        local players = Core.Functions.GetPlayers()
         local info = itemData.info or item.info or {}
         for _, v in pairs(players) do
             local targetPed = GetPlayerPed(v)
@@ -304,19 +327,19 @@ RegisterNetEvent('qb-inventory:server:useItem', function(item)
         end
     else
         if UseItem(itemData.name, src, itemData) == false then return end
-        TriggerClientEvent('qb-inventory:client:ItemBox', src, itemInfo, 'use')
+        TriggerClientEvent('vanta-inventory:client:ItemBox', src, itemInfo, 'use')
     end
 end)
 
-RegisterNetEvent('qb-inventory:server:openDrop', function(dropId)
+RegisterInventoryEvent('vanta-inventory:server:openDrop', function(dropId)
     local src = source
-    local Player = QBCore.Functions.GetPlayer(src)
+    local Player = Core.Functions.GetPlayer(src)
     if not Player then return end
     local playerPed = GetPlayerPed(src)
     local playerCoords = GetEntityCoords(playerPed)
     local drop = Drops[dropId]
     if not drop then return end
-    if drop.isOpen then return end
+    if drop.isOpen or drop.heldBy then return end -- a bag someone is carrying can't be opened
     local distance = #(playerCoords - drop.coords)
     if distance > 2.5 then return end
     local formattedInventory = {
@@ -327,44 +350,92 @@ RegisterNetEvent('qb-inventory:server:openDrop', function(dropId)
         inventory = drop.items
     }
     drop.isOpen = src
-    TriggerClientEvent('qb-inventory:client:openInventory', source, Player.PlayerData.items, formattedInventory)
+    TriggerClientEvent('vanta-inventory:client:openInventory', source, Player.PlayerData.items, formattedInventory)
 end)
 
-RegisterNetEvent('qb-inventory:server:updateDrop', function(dropId, coords)
-    Drops[dropId].coords = coords
-    local entity = NetworkGetEntityFromNetworkId(Drops[dropId].entityId)
+-- Carrying a bag: the player picks it up where it lies, and only they can put it down again, where they
+-- stand. updateDrop used to accept any drop id and any coordinates from any client, so a player could
+-- pull any drop on the map to themselves and open it.
+RegisterInventoryEvent('vanta-inventory:server:pickupDrop', function(dropId)
+    local src = source
+    local drop = type(dropId) == 'string' and Drops[dropId]
+    if not drop or drop.isOpen or drop.heldBy then return end
+    if #(GetEntityCoords(GetPlayerPed(src)) - drop.coords) > 3.0 then return end
+    drop.heldBy = src
+end)
+
+RegisterInventoryEvent('vanta-inventory:server:updateDrop', function(dropId)
+    local src = source
+    local drop = type(dropId) == 'string' and Drops[dropId]
+    if not drop or drop.heldBy ~= src then return end
+    drop.heldBy = nil
+    drop.coords = GetEntityCoords(GetPlayerPed(src))
+    local entity = NetworkGetEntityFromNetworkId(drop.entityId)
     if DoesEntityExist(entity) then
-        SetEntityRoutingBucket(entity, GetPlayerRoutingBucket(source))
+        SetEntityRoutingBucket(entity, GetPlayerRoutingBucket(src))
     end
 end)
 
-RegisterNetEvent('qb-inventory:server:snowball', function(action)
+-- Picking up snow gives a snowball. Any client could send 'add' as often as it liked; now a player can
+-- hold at most Config.MaxSnowballs and gets at most one every second.
+local lastSnowball = {}
+RegisterInventoryEvent('vanta-inventory:server:snowball', function(action)
+    local src = source
     if action == 'add' then
-        AddItem(source, 'weapon_snowball', 1, false, false, 'qb-inventory:server:snowball')
+        local now = GetGameTimer()
+        if lastSnowball[src] and now - lastSnowball[src] < 1000 then return end
+        lastSnowball[src] = now
+        if GetItemCount(src, 'weapon_snowball') >= (Config.MaxSnowballs or 10) then return end
+        AddItem(src, 'weapon_snowball', 1, false, false, 'vanta-inventory:server:snowball')
     elseif action == 'remove' then
-        RemoveItem(source, 'weapon_snowball', 1, false, 'qb-inventory:server:snowball')
+        RemoveItem(src, 'weapon_snowball', 1, false, 'vanta-inventory:server:snowball')
+    end
+end)
+
+AddEventHandler('playerDropped', function()
+    local src = source
+    lastSnowball[src] = nil
+    for _, drop in pairs(Drops) do
+        if drop.heldBy == src then drop.heldBy = nil end
     end
 end)
 
 -- Callbacks
 
-QBCore.Functions.CreateCallback('qb-inventory:server:GetCurrentDrops', function(_, cb)
-    cb(Drops)
+-- Where the drops are, so clients can add targets to the bags. Contents stay on the server: this used to
+-- send every drop's items to whoever asked.
+Core.Functions.CreateCallback('vanta-inventory:server:GetCurrentDrops', function(_, cb)
+    local list = {}
+    for id, drop in pairs(Drops) do
+        list[id] = { entityId = drop.entityId }
+    end
+    cb(list)
 end)
 
-QBCore.Functions.CreateCallback('qb-inventory:server:createDrop', function(source, cb, item)
+Core.Functions.CreateCallback('vanta-inventory:server:createDrop', function(source, cb, item)
     local src = source
-    local Player = QBCore.Functions.GetPlayer(src)
-    if not Player then
+    local Player = Core.Functions.GetPlayer(src)
+    if not Player or type(item) ~= 'table' then
         cb(false)
         return
     end
+    local fromSlot, amount = tonumber(item.fromSlot), ToItemAmount(item.amount)
+    -- The bag gets the server's copy of the item. It used to store the client's copy, so a player could
+    -- drop an item with made-up details (an ID card's name, a weapon's serial) and pick it back up.
+    local slotItem = fromSlot and GetItemBySlot(src, fromSlot)
+    if not amount or not slotItem or slotItem.name ~= item.name or slotItem.amount < amount then
+        cb(false)
+        return
+    end
+    item = slotItem
+    item.amount = amount
+    item.slot = 1
     local playerPed = GetPlayerPed(src)
     local playerCoords = GetEntityCoords(playerPed)
-    local hookData = buildHookData('ItemDropped', src, Player, playerCoords, item.fromSlot, item.amount)
+    local hookData = buildHookData('ItemDropped', src, Player, playerCoords, fromSlot, amount)
     if not hookData.item then cb(false) return end
     if TriggerHook('ItemDropped', hookData.item.type, hookData) == false then cb(false) return end
-    if RemoveItem(src, item.name, item.amount, item.fromSlot, 'dropped item') then
+    if RemoveItem(src, item.name, amount, fromSlot, 'dropped item') then
         if item.type == 'weapon' then checkWeapon(src, item) end
         TaskPlayAnim(playerPed, 'pickup_object', 'pickup_low', 8.0, -8.0, 2000, 0, 0, false, false, false)
         local bag = CreateObjectNoOffset(Config.ItemDropObject, playerCoords.x + 0.5, playerCoords.y + 0.5, playerCoords.z, true, true, false)
@@ -392,7 +463,7 @@ QBCore.Functions.CreateCallback('qb-inventory:server:createDrop', function(sourc
                 slots = Config.DropSize.slots,
                 isOpen = src
             }
-            TriggerClientEvent('qb-inventory:client:setupDropTarget', -1, dropId)
+            TriggerClientEvent('vanta-inventory:client:setupDropTarget', -1, dropId)
         else
             table.insert(Drops[newDropId].items, item)
         end
@@ -404,21 +475,21 @@ QBCore.Functions.CreateCallback('qb-inventory:server:createDrop', function(sourc
     end
 end)
 
-QBCore.Functions.CreateCallback('qb-inventory:server:attemptPurchase', function(source, cb, data)
+Core.Functions.CreateCallback('vanta-inventory:server:attemptPurchase', function(source, cb, data)
     local itemInfo = data.item
-    local amount = data.amount
+    if type(data) ~= 'table' or type(data.item) ~= 'table' or type(data.shop) ~= 'string' then cb(false) return end
+    local amount = ToItemAmount(data.amount) -- used to accept 0, fractions and anything non-negative
     local shop = string.gsub(data.shop, 'shop%-', '')
-    local Player = QBCore.Functions.GetPlayer(source)
+    local Player = Core.Functions.GetPlayer(source)
 
-    if amount < 0 then cb(false) return end
-
-    if not Player then
+    if not amount or not Player then
         cb(false)
         return
     end
 
     local shopInfo = RegisteredShops[shop]
-    if not shopInfo then
+    local shopItem = shopInfo and shopInfo.items[tonumber(itemInfo.slot)]
+    if not shopItem then
         cb(false)
         return
     end
@@ -433,49 +504,51 @@ QBCore.Functions.CreateCallback('qb-inventory:server:attemptPurchase', function(
         end
     end
 
-    if shopInfo.items[itemInfo.slot].name ~= itemInfo.name then -- Check if item name passed is the same as the item in that slot
+    if shopItem.name ~= itemInfo.name then -- Check if item name passed is the same as the item in that slot
         cb(false)
         return
     end
 
-    if amount > shopInfo.items[itemInfo.slot].amount or shopInfo.items[itemInfo.slot].amount <= 0 then
-        TriggerClientEvent('QBCore:Notify', source, Lang:t('notify.notenoughstock'), 'error')
+    if amount > shopItem.amount or shopItem.amount <= 0 then
+        TriggerClientEvent('Vanta:Notify', source, Lang:t('notify.notenoughstock'), 'error')
         cb(false)
         return
     end
 
     if not CanAddItem(source, itemInfo.name, amount) then
-        TriggerClientEvent('QBCore:Notify', source, Lang:t('notify.canthold'), 'error')
+        TriggerClientEvent('Vanta:Notify', source, Lang:t('notify.canthold'), 'error')
         cb(false)
         return
     end
 
-    local price = shopInfo.items[itemInfo.slot].price * amount
+    local price = shopItem.price * amount
     if Player.PlayerData.money.cash >= price then
         local shopType = GetInventoryType(shop)
-        local hookData = buildHookData('ItemBought', shopType, shop, itemInfo.slot, amount, source)
+        local hookData = buildHookData('ItemBought', shopType, shop, shopItem.slot, amount, source)
         if TriggerHook('ItemBought', shopType, hookData) == false then cb(false) return end
-        Player.Functions.RemoveMoney('cash', price, 'shop-purchase')
-        AddItem(source, itemInfo.name, amount, nil, itemInfo.info, 'shop-purchase')
-        shopInfo.items[itemInfo.slot].amount -= amount
+        -- Only hand over the item once the money is actually taken
+        if not Player.Functions.RemoveMoney('cash', price, 'shop-purchase') then cb(false) return end
+        -- The shop's own item details, not the client's (which could be made up)
+        AddItem(source, shopItem.name, amount, nil, shopItem.info, 'shop-purchase')
+        shopItem.amount -= amount
         TriggerEvent('qb-shops:server:UpdateShopItems', shop, itemInfo, amount)
         TriggerListener('ItemBought', shopType, hookData)
         cb(true)
     else
-        TriggerClientEvent('QBCore:Notify', source, Lang:t('notify.notencash'), 'error')
+        TriggerClientEvent('Vanta:Notify', source, Lang:t('notify.notencash'), 'error')
         cb(false)
     end
 end)
 
-QBCore.Functions.CreateCallback('qb-inventory:server:giveItem', function(source, cb, target, item, amount, slot, info)
-    local player = QBCore.Functions.GetPlayer(source)
+Core.Functions.CreateCallback('vanta-inventory:server:giveItem', function(source, cb, target, item, amount, slot, info)
+    local player = Core.Functions.GetPlayer(source)
     if not player or player.PlayerData.metadata['isdead'] or player.PlayerData.metadata['inlaststand'] or player.PlayerData.metadata['ishandcuffed'] then
         cb(false)
         return
     end
     local playerPed = GetPlayerPed(source)
 
-    local Target = QBCore.Functions.GetPlayer(target)
+    local Target = Core.Functions.GetPlayer(target)
     if not Target or Target.PlayerData.metadata['isdead'] or Target.PlayerData.metadata['inlaststand'] or Target.PlayerData.metadata['ishandcuffed'] then
         cb(false)
         return
@@ -489,32 +562,33 @@ QBCore.Functions.CreateCallback('qb-inventory:server:giveItem', function(source,
         return
     end
 
-    local itemInfo = QBCore.Shared.Items[item:lower()]
+    local itemInfo = type(item) == 'string' and Core.Shared.Items[item:lower()]
     if not itemInfo then
         cb(false)
         return
     end
+    item = itemInfo.name
 
-    local hasItem = HasItem(source, item)
-    if not hasItem then
+    -- The slot being given from, checked on the server. The amount used to be checked against the
+    -- first stack of the item while a different slot was emptied, and the item's details (`info`)
+    -- were taken from the client.
+    local slotItem = slot and GetItemBySlot(source, slot) or GetItemByName(source, item)
+    local giveAmount = ToItemAmount(amount)
+    if not slotItem or slotItem.name ~= item or not giveAmount or giveAmount > slotItem.amount then
         cb(false)
         return
     end
+    slot = slotItem.slot
+    info = slotItem.info
 
-    local itemAmount = GetItemByName(source, item).amount
-    if itemAmount <= 0 then
-        cb(false)
-        return
-    end
-
-    local giveAmount = tonumber(amount)
-    if giveAmount > itemAmount then
-        cb(false)
-        return
-    end
-
-    local hookData = buildHookData('ItemMoved', 'player', 'player', source, target, slot, nil, amount, player, Target)
+    local hookData = buildHookData('ItemMoved', 'player', 'player', source, target, slot, nil, giveAmount, player, Target)
     if TriggerHook('ItemMoved', 'given', hookData) == false then cb(false) return end
+
+    if not CanAddItem(target, item, giveAmount) then
+        TriggerClientEvent('Vanta:Notify', source, Lang:t('notify.canthold'), 'error')
+        cb(false)
+        return
+    end
 
     local removeItem = RemoveItem(source, item, giveAmount, slot, 'Item given to ID #' .. target)
     if not removeItem then
@@ -524,16 +598,18 @@ QBCore.Functions.CreateCallback('qb-inventory:server:giveItem', function(source,
 
     local giveItem = AddItem(target, item, giveAmount, false, info, 'Item given from ID #' .. source)
     if not giveItem then
+        -- put it back rather than lose it
+        AddItem(source, item, giveAmount, slot, info, 'give failed, returned', true)
         cb(false)
         return
     end
 
     if itemInfo.type == 'weapon' then checkWeapon(source, item) end
-    TriggerClientEvent('qb-inventory:client:giveAnim', source)
-    TriggerClientEvent('qb-inventory:client:ItemBox', source, itemInfo, 'remove', giveAmount)
-    TriggerClientEvent('qb-inventory:client:giveAnim', target)
-    TriggerClientEvent('qb-inventory:client:ItemBox', target, itemInfo, 'add', giveAmount)
-    if Player(target).state.inv_busy then TriggerClientEvent('qb-inventory:client:updateInventory', target) end
+    TriggerClientEvent('vanta-inventory:client:giveAnim', source)
+    TriggerClientEvent('vanta-inventory:client:ItemBox', source, itemInfo, 'remove', giveAmount)
+    TriggerClientEvent('vanta-inventory:client:giveAnim', target)
+    TriggerClientEvent('vanta-inventory:client:ItemBox', target, itemInfo, 'add', giveAmount)
+    if Player(target).state.inv_busy then TriggerClientEvent('vanta-inventory:client:updateInventory', target) end
     RefreshInventorySnapshot(hookData, 'fromInventory', source)
     RefreshInventorySnapshot(hookData, 'toInventory', target)
     TriggerListener('ItemMoved', 'given', hookData)
@@ -545,13 +621,13 @@ end)
 local function getItem(inventoryId, src, slot)
     local items = {}
     if inventoryId == 'player' then
-        local Player = QBCore.Functions.GetPlayer(src)
+        local Player = Core.Functions.GetPlayer(src)
         if Player and Player.PlayerData.items then
             items = Player.PlayerData.items
         end
     elseif inventoryId:find('^otherplayer%-') then
         local targetId = tonumber(inventoryId:match('^otherplayer%-(.+)'))
-        local targetPlayer = QBCore.Functions.GetPlayer(targetId)
+        local targetPlayer = Core.Functions.GetPlayer(targetId)
         if targetPlayer and targetPlayer.PlayerData.items then
             items = targetPlayer.PlayerData.items
         end
@@ -599,70 +675,87 @@ local function getIdentifier(inventoryId, src)
     end
 end
 
-RegisterNetEvent('qb-inventory:server:SetInventoryData', function(fromInventory, toInventory, fromSlot, toSlot, fromAmount, toAmount)
+RegisterInventoryEvent('vanta-inventory:server:SetInventoryData', function(fromInventory, toInventory, fromSlot, toSlot, fromAmount, toAmount)
     if type(fromInventory) ~= 'string' or type(toInventory) ~= 'string' then return end
     if toInventory:find('shop%-') then return end
     local src = source
-    local Player = QBCore.Functions.GetPlayer(src)
+    local Player = Core.Functions.GetPlayer(src)
     if not Player then return end
 
-    fromSlot, toSlot, fromAmount, toAmount = tonumber(fromSlot), tonumber(toSlot), tonumber(fromAmount), tonumber(toAmount)
-    if not fromSlot or not toSlot or not fromAmount or not toAmount or fromAmount < 0 or toAmount < 0 then return end
+    fromSlot, toSlot = math.tointeger(tonumber(fromSlot)), math.tointeger(tonumber(toSlot))
+    fromAmount, toAmount = ToItemAmount(fromAmount), ToItemAmount(toAmount)
+    -- whole numbers of at least 1: moving 0 used to leave a 0-amount item behind that still counted as owned
+    if not fromSlot or not toSlot or not fromAmount or not toAmount then return end
     if not isOpenFor(fromInventory, src) or not isOpenFor(toInventory, src) then return end
 
     local fromItem = getItem(fromInventory, src, fromSlot)
     local toItem = getItem(toInventory, src, toSlot)
+    if not fromItem then return end
+    if toAmount > fromItem.amount then return end
+    if fromInventory == 'player' and toInventory ~= 'player' then checkWeapon(src, fromItem) end
 
-    if fromItem then
-        if not toItem and toAmount > fromItem.amount then return end
-        if fromInventory == 'player' and toInventory ~= 'player' then checkWeapon(src, fromItem) end
+    local fromId = getIdentifier(fromInventory, src)
+    local toId = getIdentifier(toInventory, src)
 
-        local fromId = getIdentifier(fromInventory, src)
-        local toId = getIdentifier(toInventory, src)
+    local hookData = buildHookData('ItemMoved', fromInventory, toInventory, fromId, toId, fromSlot, toSlot, toAmount, Player)
+    local function refuse()
+        TriggerClientEvent('vanta-inventory:client:updateInventory', src, fromInventory, toInventory, hookData.fromInventory?.items, hookData.toInventory?.items, fromSlot)
+    end
+    -- Put items back where they came from when a later step fails, instead of losing them
+    local function restore(id, item, amount, slot)
+        AddItem(id, item.name, amount, slot, item.info, 'move failed, returned', true)
+    end
 
-        local hookData = buildHookData('ItemMoved', fromInventory, toInventory, fromId, toId, fromSlot, toSlot, toAmount, Player)
-        local moveType, succeeded
+    -- Unique items never stack: "stacking" one onto another overwrote the one already in the slot
+    local canStack = toItem and fromItem.name == toItem.name and not fromItem.unique and not toItem.unique
+    local moveType, succeeded
 
-        if toItem and fromItem.name == toItem.name then
-            moveType = 'stacked'
-            if TriggerHook('ItemMoved', moveType, hookData) == false then TriggerClientEvent('qb-inventory:client:updateInventory', src, fromInventory, toInventory, hookData.fromInventory?.items, hookData.toInventory?.items, fromSlot) return end
-
-            if RemoveItem(fromId, fromItem.name, toAmount, fromSlot, 'stacked item', true) then
-                succeeded = AddItem(toId, toItem.name, toAmount, toSlot, toItem.info, 'stacked item', true)
-            end
-        elseif not toItem and toAmount < fromAmount then
-            moveType = 'split'
-            if TriggerHook('ItemMoved', moveType, hookData) == false then TriggerClientEvent('qb-inventory:client:updateInventory', src, fromInventory, toInventory, hookData.fromInventory?.items, hookData.toInventory?.items, fromSlot) return end
-
-            if RemoveItem(fromId, fromItem.name, toAmount, fromSlot, 'split item', true) then
-                succeeded = AddItem(toId, fromItem.name, toAmount, toSlot, fromItem.info, 'split item', true)
-            end
-        else
-            if toItem then
-                moveType = 'swapped'
-                local fromItemAmount = fromItem.amount
-                local toItemAmount = toItem.amount
-                if TriggerHook('ItemMoved', moveType, hookData) == false then TriggerClientEvent('qb-inventory:client:updateInventory', src, fromInventory, toInventory, hookData.fromInventory?.items, hookData.toInventory?.items, fromSlot) return end
-
-                if RemoveItem(fromId, fromItem.name, fromItemAmount, fromSlot, 'swapped item', true) and RemoveItem(toId, toItem.name, toItemAmount, toSlot, 'swapped item', true) then
-                    local fromAdded = AddItem(toId, fromItem.name, fromItemAmount, toSlot, fromItem.info, 'swapped item', true)
-                    local toAdded = AddItem(fromId, toItem.name, toItemAmount, fromSlot, toItem.info, 'swapped item', true)
-                    succeeded = fromAdded and toAdded
+    if canStack then
+        moveType = 'stacked'
+        if TriggerHook('ItemMoved', moveType, hookData) == false then return refuse() end
+        if RemoveItem(fromId, fromItem.name, toAmount, fromSlot, 'stacked item', true) then
+            succeeded = AddItem(toId, toItem.name, toAmount, toSlot, toItem.info, 'stacked item', true)
+            if not succeeded then restore(fromId, fromItem, toAmount, fromSlot) end
+        end
+    elseif not toItem and toAmount < fromItem.amount then
+        moveType = 'split'
+        if TriggerHook('ItemMoved', moveType, hookData) == false then return refuse() end
+        if RemoveItem(fromId, fromItem.name, toAmount, fromSlot, 'split item', true) then
+            succeeded = AddItem(toId, fromItem.name, toAmount, toSlot, fromItem.info, 'split item', true)
+            if not succeeded then restore(fromId, fromItem, toAmount, fromSlot) end
+        end
+    elseif toItem then
+        moveType = 'swapped'
+        local fromItemAmount, toItemAmount = fromItem.amount, toItem.amount
+        if TriggerHook('ItemMoved', moveType, hookData) == false then return refuse() end
+        if RemoveItem(fromId, fromItem.name, fromItemAmount, fromSlot, 'swapped item', true) then
+            if RemoveItem(toId, toItem.name, toItemAmount, toSlot, 'swapped item', true) then
+                local fromAdded = AddItem(toId, fromItem.name, fromItemAmount, toSlot, fromItem.info, 'swapped item', true)
+                local toAdded = fromAdded and AddItem(fromId, toItem.name, toItemAmount, fromSlot, toItem.info, 'swapped item', true)
+                succeeded = fromAdded and toAdded
+                if not succeeded then
+                    if fromAdded then RemoveItem(toId, fromItem.name, fromItemAmount, toSlot, 'swap undone', true) end
+                    restore(toId, toItem, toItemAmount, toSlot)
+                    restore(fromId, fromItem, fromItemAmount, fromSlot)
                 end
             else
-                moveType = 'moved'
-                if TriggerHook('ItemMoved', moveType, hookData) == false then TriggerClientEvent('qb-inventory:client:updateInventory', src, fromInventory, toInventory, hookData.fromInventory?.items, hookData.toInventory?.items, fromSlot) return end
-
-                if RemoveItem(fromId, fromItem.name, toAmount, fromSlot, 'moved item', true) then
-                    succeeded = AddItem(toId, fromItem.name, toAmount, toSlot, fromItem.info, 'moved item', true)
-                end
+                restore(fromId, fromItem, fromItemAmount, fromSlot)
             end
         end
-
-        if succeeded then
-            RefreshInventorySnapshot(hookData, 'fromInventory', fromId)
-            RefreshInventorySnapshot(hookData, 'toInventory', toId)
-            TriggerListener('ItemMoved', moveType, hookData)
+    else
+        moveType = 'moved'
+        if TriggerHook('ItemMoved', moveType, hookData) == false then return refuse() end
+        if RemoveItem(fromId, fromItem.name, toAmount, fromSlot, 'moved item', true) then
+            succeeded = AddItem(toId, fromItem.name, toAmount, toSlot, fromItem.info, 'moved item', true)
+            if not succeeded then restore(fromId, fromItem, toAmount, fromSlot) end
         end
+    end
+
+    if succeeded then
+        RefreshInventorySnapshot(hookData, 'fromInventory', fromId)
+        RefreshInventorySnapshot(hookData, 'toInventory', toId)
+        TriggerListener('ItemMoved', moveType, hookData)
+    else
+        refuse() -- resync the client's view with what actually happened
     end
 end)

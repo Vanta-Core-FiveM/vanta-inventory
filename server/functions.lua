@@ -32,7 +32,7 @@ local function SetupShopItems(shopItems)
     local slot = 1
     if shopItems and next(shopItems) then
         for _, item in pairs(shopItems) do
-            local itemInfo = QBCore.Shared.Items[item.name:lower()]
+            local itemInfo = Core.Shared.Items[item.name:lower()]
             if itemInfo then
                 items[slot] = {
                     name = itemInfo['name'],
@@ -60,7 +60,7 @@ end
 --- @param requireCapacity boolean|nil Refuse inventories whose capacity is not set yet.
 --- @return table|nil items, number|nil maxweight, number|nil slots, table|nil player
 local function ResolveTarget(identifier, requireCapacity)
-    local player = exports['qb-core']:GetPlayer(identifier)
+    local player = exports['vanta-core']:GetPlayer(identifier)
     if player then
         return player.PlayerData.items, Config.MaxWeight, Config.MaxSlots, player
     end
@@ -87,7 +87,7 @@ function LoadInventory(source, citizenid)
 
     for _, item in pairs(inventory) do
         if item then
-            local itemInfo = QBCore.Shared.Items[item.name:lower()]
+            local itemInfo = Core.Shared.Items[item.name:lower()]
 
             if itemInfo then
                 loadedInventory[item.slot] = {
@@ -125,7 +125,7 @@ function SaveInventory(source, offline)
     if offline then
         PlayerData = source
     else
-        local Player = exports['qb-core']:GetPlayer(source)
+        local Player = exports['vanta-core']:GetPlayer(source)
         if not Player then return end
         PlayerData = Player.PlayerData
     end
@@ -158,7 +158,7 @@ exports('SaveInventory', SaveInventory)
 --- @param items table The items to set in the inventory.
 --- @param reason string The reason for setting the items.
 function SetInventory(identifier, items, reason)
-    local player = exports['qb-core']:GetPlayer(identifier)
+    local player = exports['vanta-core']:GetPlayer(identifier)
 
     print('Setting inventory for ' .. identifier)
 
@@ -171,7 +171,7 @@ function SetInventory(identifier, items, reason)
         player.SetPlayerData('items', items)
         if not player.Offline then
             local logMessage = string.format('**%s (citizenid: %s | id: %s)** items set: %s', GetPlayerName(identifier), player.PlayerData.citizenid, identifier, json.encode(items))
-            TriggerEvent('qb-log:server:CreateLog', 'playerinventory', 'SetInventory', 'blue', logMessage)
+            TriggerEvent(LogEvent, 'playerinventory', 'SetInventory', 'blue', logMessage)
         end
     elseif Drops[identifier] then
         Drops[identifier].items = items
@@ -181,9 +181,9 @@ function SetInventory(identifier, items, reason)
 
     local invName = player and GetPlayerName(identifier) .. ' (' .. identifier .. ')' or identifier
     local setReason = reason or 'No reason specified'
-    local resourceName = GetInvokingResource() or 'qb-inventory'
+    local resourceName = GetInvokingResource() or GetCurrentResourceName()
     TriggerEvent(
-        'qb-log:server:CreateLog',
+        LogEvent,
         'playerinventory',
         'Inventory Set',
         'blue',
@@ -205,7 +205,7 @@ exports('SetInventory', SetInventory)
 --- @return boolean|nil - Returns true if the value was set successfully, false otherwise.
 function SetItemData(source, itemName, key, val, slot)
     if not itemName or not key then return false end
-    local Player = exports['qb-core']:GetPlayer(source)
+    local Player = exports['vanta-core']:GetPlayer(source)
     if not Player then return end
     local item
     if slot then
@@ -224,8 +224,8 @@ end
 exports('SetItemData', SetItemData)
 
 function UseItem(itemName, source, item, ...)
-    local itemData = QBCore.Functions.CanUseItem(itemName)
-    local hookData = buildHookData('ItemUsed', source, exports['qb-core']:GetPlayer(source), item)
+    local itemData = Core.Functions.CanUseItem(itemName)
+    local hookData = buildHookData('ItemUsed', source, exports['vanta-core']:GetPlayer(source), item)
     if TriggerHook('ItemUsed', item.type, hookData) == false then return false end
     if type(itemData) == 'table' and itemData.func then
         itemData.func(source, item, ...)
@@ -274,7 +274,7 @@ exports('GetFirstSlotByItem', GetFirstSlotByItem)
 --- @param slot number The slot number of the item.
 --- @return table|nil - item data if found, or nil if not found.
 function GetItemBySlot(source, slot)
-    local Player = exports['qb-core']:GetPlayer(source)
+    local Player = exports['vanta-core']:GetPlayer(source)
     if not Player then return end
     local items = Player.PlayerData.items
     return items[tonumber(slot)]
@@ -303,7 +303,7 @@ exports('GetTotalWeight', GetTotalWeight)
 --- @param item string - The name of the item to retrieve.
 --- @return table|nil - item data if found, nil otherwise.
 function GetItemByName(source, item)
-    local Player = exports['qb-core']:GetPlayer(source)
+    local Player = exports['vanta-core']:GetPlayer(source)
     if not Player then return end
     local items = Player.PlayerData.items
     local slot = GetFirstSlotByItem(items, tostring(item):lower())
@@ -317,7 +317,7 @@ exports('GetItemByName', GetItemByName)
 --- @param item string The name of the item to search for.
 --- @return table|nil - containing the items with the specified name.
 function GetItemsByName(source, item)
-    local Player = exports['qb-core']:GetPlayer(source)
+    local Player = exports['vanta-core']:GetPlayer(source)
     if not Player then return end
     local PlayerItems = Player.PlayerData.items
     item = tostring(item):lower()
@@ -355,7 +355,7 @@ exports('GetSlots', GetSlots)
 --- @param items table|string The items to count. Can be either a table of item names or a single item name.
 --- @return number|nil - The total count of the specified items.
 function GetItemCount(source, items)
-    local Player = exports['qb-core']:GetPlayer(source)
+    local Player = exports['vanta-core']:GetPlayer(source)
     if not Player then return end
     local isTable = type(items) == 'table'
     local itemsSet = isTable and {} or nil
@@ -382,7 +382,7 @@ exports('GetItemCount', GetItemCount)
 --- @return boolean - Returns true if the item can be added, false otherwise.
 --- @return string|nil - Returns a string indicating the reason why the item cannot be added (e.g., 'weight' or 'slots'), or nil if it can be added.
 function CanAddItem(identifier, item, amount)
-    local itemData = QBCore.Shared.Items[item:lower()]
+    local itemData = Core.Shared.Items[item:lower()]
     if not itemData then return false end
 
     local items, maxweight, slots = ResolveTarget(identifier, true)
@@ -426,7 +426,7 @@ function GetFreeWeight(source)
         warn('Source was not passed into GetFreeWeight')
         return 0
     end
-    local Player = exports['qb-core']:GetPlayer(source)
+    local Player = exports['vanta-core']:GetPlayer(source)
     if not Player then return 0 end
 
     local totalWeight = GetTotalWeight(Player.PlayerData.items)
@@ -437,7 +437,7 @@ end
 exports('GetFreeWeight', GetFreeWeight)
 
 function ClearInventory(source, filterItems)
-    local player = exports['qb-core']:GetPlayer(source)
+    local player = exports['vanta-core']:GetPlayer(source)
     local savedItemData = {}
     if filterItems then
         if type(filterItems) == 'string' then
@@ -453,13 +453,13 @@ function ClearInventory(source, filterItems)
     player.SetPlayerData('items', savedItemData)
     if not player.Offline then
         local logMessage = string.format('**%s (citizenid: %s | id: %s)** inventory cleared', GetPlayerName(source), player.PlayerData.citizenid, source)
-        TriggerEvent('qb-log:server:CreateLog', 'playerinventory', 'ClearInventory', 'red', logMessage)
+        TriggerEvent(LogEvent, 'playerinventory', 'ClearInventory', 'red', logMessage)
         local ped = GetPlayerPed(source)
         local weapon = GetSelectedPedWeapon(ped)
         if weapon ~= `WEAPON_UNARMED` then
             RemoveWeaponFromPed(ped, weapon)
         end
-        if Player(source).state.inv_busy then TriggerClientEvent('qb-inventory:client:updateInventory', source) end
+        if Player(source).state.inv_busy then TriggerClientEvent('vanta-inventory:client:updateInventory', source) end
     end
 end
 
@@ -471,7 +471,7 @@ exports('ClearInventory', ClearInventory)
 --- @param amount number (optional) The minimum amount required for each item.
 --- @return boolean - Returns true if the player has the item(s) with the specified amount, false otherwise.
 function HasItem(source, items, amount)
-    local Player = exports['qb-core']:GetPlayer(source)
+    local Player = exports['vanta-core']:GetPlayer(source)
     if not Player then return false end
     local isTable = type(items) == 'table'
     local isArray = isTable and table.type(items) == 'array' or false
@@ -507,13 +507,13 @@ exports('HasItem', HasItem)
 -- CloseInventory function closes the inventory for a given source and identifier.
 -- It sets the isOpen flag of the inventory identified by the given identifier to false.
 -- It also sets the inv_busy flag of the player identified by the given source to false.
--- Finally, it triggers the 'qb-inventory:client:closeInv' event for the given source.
+-- Finally, it triggers the 'vanta-inventory:client:closeInv' event for the given source.
 function CloseInventory(source, identifier)
     if identifier and Inventories[identifier] then
         Inventories[identifier].isOpen = false
     end
     Player(source).state.inv_busy = false
-    TriggerClientEvent('qb-inventory:client:closeInv', source)
+    TriggerClientEvent('vanta-inventory:client:closeInv', source)
 end
 
 exports('CloseInventory', CloseInventory)
@@ -522,8 +522,8 @@ exports('CloseInventory', CloseInventory)
 --- @param source number - The player's server ID.
 --- @param targetId number - The ID of the player whose inventory will be opened.
 function OpenInventoryById(source, targetId)
-    local QBPlayer = exports['qb-core']:GetPlayer(source)
-    local TargetPlayer = exports['qb-core']:GetPlayer(tonumber(targetId))
+    local QBPlayer = exports['vanta-core']:GetPlayer(source)
+    local TargetPlayer = exports['vanta-core']:GetPlayer(tonumber(targetId))
     if not QBPlayer or not TargetPlayer then return end
     if Player(targetId).state.inv_busy then CloseInventory(targetId) end
     local playerItems = QBPlayer.PlayerData.items
@@ -540,7 +540,7 @@ function OpenInventoryById(source, targetId)
     Wait(1500)
     InventoryViewers[tonumber(targetId)] = source
     Player(targetId).state.inv_busy = true
-    TriggerClientEvent('qb-inventory:client:openInventory', source, playerItems, formattedInventory)
+    TriggerClientEvent('vanta-inventory:client:openInventory', source, playerItems, formattedInventory)
     TriggerListener('InventoryOpened', 'player', hookData)
 end
 
@@ -596,7 +596,7 @@ exports('CreateShop', CreateShop)
 --- @param name string The identifier of the inventory to open.
 function OpenShop(source, name)
     if not name then return end
-    local Player = exports['qb-core']:GetPlayer(source)
+    local Player = exports['vanta-core']:GetPlayer(source)
     if not Player then return end
     if not RegisteredShops[name] then return end
     local playerPed = GetPlayerPed(source)
@@ -617,7 +617,7 @@ function OpenShop(source, name)
         slots = #RegisteredShops[name].items,
         inventory = RegisteredShops[name].items
     }
-    TriggerClientEvent('qb-inventory:client:openInventory', source, Player.PlayerData.items, formattedInventory)
+    TriggerClientEvent('vanta-inventory:client:openInventory', source, Player.PlayerData.items, formattedInventory)
     TriggerListener('ShopOpened', GetInventoryType(name), hookData)
 end
 
@@ -628,14 +628,14 @@ exports('OpenShop', OpenShop)
 --- @param data table|nil Additional data for initializing the inventory.
 function OpenInventory(source, identifier, data)
     if Player(source).state.inv_busy then return end
-    local QBPlayer = exports['qb-core']:GetPlayer(source)
+    local QBPlayer = exports['vanta-core']:GetPlayer(source)
     if not QBPlayer then return end
 
     if not identifier then
         local hookData = buildHookData('InventoryOpened', source, QBPlayer)
         if TriggerHook('InventoryOpened', nil, hookData) == false then return end
         Player(source).state.inv_busy = true
-        TriggerClientEvent('qb-inventory:client:openInventory', source, QBPlayer.PlayerData.items)
+        TriggerClientEvent('vanta-inventory:client:openInventory', source, QBPlayer.PlayerData.items)
         TriggerListener('InventoryOpened', nil, hookData)
         return
     end
@@ -648,7 +648,7 @@ function OpenInventory(source, identifier, data)
     local inventory = Inventories[identifier]
 
     if inventory and inventory.isOpen then
-        TriggerClientEvent('QBCore:Notify', source, Lang:t('notify.invinuse'), 'error')
+        TriggerClientEvent('Vanta:Notify', source, Lang:t('notify.invinuse'), 'error')
         return
     end
 
@@ -664,7 +664,7 @@ function OpenInventory(source, identifier, data)
         slots = inventory.slots,
         inventory = inventory.items
     }
-    TriggerClientEvent('qb-inventory:client:openInventory', source, QBPlayer.PlayerData.items, formattedInventory)
+    TriggerClientEvent('vanta-inventory:client:openInventory', source, QBPlayer.PlayerData.items, formattedInventory)
     TriggerListener('InventoryOpened', GetInventoryType(identifier), hookData)
 end
 
@@ -709,7 +709,7 @@ exports('RemoveInventory', RemoveInventory)
 --- @param isInternalMove boolean (optional) Internal parameter suppresses the ItemAdded hook.
 --- @return boolean Returns true if the item was successfully added, false otherwise.
 function AddItem(identifier, item, amount, slot, info, reason, isInternalMove)
-    local itemInfo = QBCore.Shared.Items[item:lower()]
+    local itemInfo = Core.Shared.Items[item:lower()]
     if not itemInfo then
         print('AddItem: Invalid item')
         return false
@@ -754,7 +754,7 @@ function AddItem(identifier, item, amount, slot, info, reason, isInternalMove)
 
     if itemInfo.type == 'weapon' then
         if not pendingItem.info.serie then
-            pendingItem.info.serie = tostring(QBCore.Shared.RandomInt(2) .. QBCore.Shared.RandomStr(3) .. QBCore.Shared.RandomInt(1) .. QBCore.Shared.RandomStr(2) .. QBCore.Shared.RandomInt(3) .. QBCore.Shared.RandomStr(4))
+            pendingItem.info.serie = tostring(Core.Shared.RandomInt(2) .. Core.Shared.RandomStr(3) .. Core.Shared.RandomInt(1) .. Core.Shared.RandomStr(2) .. Core.Shared.RandomInt(3) .. Core.Shared.RandomStr(4))
         end
         if not pendingItem.info.quality then
             pendingItem.info.quality = 100
@@ -762,7 +762,7 @@ function AddItem(identifier, item, amount, slot, info, reason, isInternalMove)
     end
 
     local hookData
-    local resourceName = GetInvokingResource() or 'qb-inventory'
+    local resourceName = GetInvokingResource() or GetCurrentResourceName()
     if not isInternalMove then
         hookData = buildHookData('ItemAdded', identifier, pendingItem, slot, amount, player, reason, resourceName)
         local mutatedInfo = TriggerHook('ItemAdded', pendingItem.type, hookData)
@@ -786,7 +786,7 @@ function AddItem(identifier, item, amount, slot, info, reason, isInternalMove)
     local invName = player and GetPlayerName(identifier) .. ' (' .. identifier .. ')' or identifier
     local addReason = reason or 'No reason specified'
     TriggerEvent(
-        'qb-log:server:CreateLog',
+        LogEvent,
         'playerinventory',
         'Item Added',
         'green',
@@ -810,7 +810,7 @@ exports('AddItem', AddItem)
 --- @param isInternalMove boolean (optional) Internal parameter suppresses the ItemAdded hook.
 --- @return boolean - Returns true if the item was successfully removed, false otherwise.
 function RemoveItem(identifier, item, amount, slot, reason, isInternalMove)
-    if not QBCore.Shared.Items[item:lower()] then
+    if not Core.Shared.Items[item:lower()] then
         print('RemoveItem: Invalid item')
         return false
     end
@@ -852,7 +852,7 @@ function RemoveItem(identifier, item, amount, slot, reason, isInternalMove)
     end
 
     local hookData
-    local resourceName = GetInvokingResource() or 'qb-inventory'
+    local resourceName = GetInvokingResource() or GetCurrentResourceName()
     if not isInternalMove then
         hookData = buildHookData('ItemRemoved', identifier, inventoryItem, inventoryItem.slot, amount, player, reason, resourceName)
         if TriggerHook('ItemRemoved', inventoryItem.type, hookData) == false then return false end
@@ -868,7 +868,7 @@ function RemoveItem(identifier, item, amount, slot, reason, isInternalMove)
     if player then
         player.SetPlayerData('items', inventory)
 
-        local itemInfo = QBCore.Shared.Items[item:lower()]
+        local itemInfo = Core.Shared.Items[item:lower()]
         if itemInfo and itemInfo.type == 'weapon' and inventoryItem.amount <= 0 then
             checkWeapon(identifier, item)
         end
@@ -883,7 +883,7 @@ function RemoveItem(identifier, item, amount, slot, reason, isInternalMove)
     local removeReason = reason or 'No reason specified'
 
     TriggerEvent(
-        'qb-log:server:CreateLog',
+        LogEvent,
         'playerinventory',
         'Item Removed',
         'red',

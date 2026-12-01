@@ -1,10 +1,10 @@
 -- Commands
 
-QBCore.Commands.Add('giveitem', 'Give An Item (Admin Only)', { { name = 'id', help = 'Player ID' }, { name = 'item', help = 'Name of the item (not a label)' }, { name = 'amount', help = 'Amount of items' } }, false, function(source, args)
+Core.Commands.Add('giveitem', 'Give An Item (Admin Only)', { { name = 'id', help = 'Player ID' }, { name = 'item', help = 'Name of the item (not a label)' }, { name = 'amount', help = 'Amount of items' } }, false, function(source, args)
     local id = tonumber(args[1])
-    local player = exports['qb-core']:GetPlayer(id)
+    local player = exports['vanta-core']:GetPlayer(id)
     local amount = tonumber(args[3]) or 1
-    local itemData = QBCore.Shared.Items[tostring(args[2]):lower()]
+    local itemData = Core.Shared.Items[tostring(args[2]):lower()]
     if player then
         if itemData then
             -- check iteminfo
@@ -23,7 +23,7 @@ QBCore.Commands.Add('giveitem', 'Give An Item (Admin Only)', { { name = 'id', he
                 info.type = 'Class C Driver License'
             elseif itemData['type'] == 'weapon' then
                 amount = 1
-                info.serie = tostring(QBCore.Shared.RandomInt(2) .. QBCore.Shared.RandomStr(3) .. QBCore.Shared.RandomInt(1) .. QBCore.Shared.RandomStr(2) .. QBCore.Shared.RandomInt(3) .. QBCore.Shared.RandomStr(4))
+                info.serie = tostring(Core.Shared.RandomInt(2) .. Core.Shared.RandomStr(3) .. Core.Shared.RandomInt(1) .. Core.Shared.RandomStr(2) .. Core.Shared.RandomInt(3) .. Core.Shared.RandomStr(4))
                 info.quality = 100
             elseif itemData['name'] == 'harness' then
                 info.uses = 20
@@ -34,26 +34,26 @@ QBCore.Commands.Add('giveitem', 'Give An Item (Admin Only)', { { name = 'id', he
             end
 
             if AddItem(id, itemData['name'], amount, false, info, 'give item command') then
-                QBCore.Functions.Notify(source, Lang:t('notify.yhg') .. GetPlayerName(id) .. ' ' .. amount .. ' ' .. itemData['name'] .. '', 'success')
-                TriggerClientEvent('qb-inventory:client:ItemBox', id, itemData, 'add', amount)
-                if Player(id).state.inv_busy then TriggerClientEvent('qb-inventory:client:updateInventory', id) end
+                Core.Functions.Notify(source, Lang:t('notify.yhg') .. GetPlayerName(id) .. ' ' .. amount .. ' ' .. itemData['name'] .. '', 'success')
+                TriggerClientEvent('vanta-inventory:client:ItemBox', id, itemData, 'add', amount)
+                if Player(id).state.inv_busy then TriggerClientEvent('vanta-inventory:client:updateInventory', id) end
             else
-                QBCore.Functions.Notify(source, Lang:t('notify.cgitem'), 'error')
+                Core.Functions.Notify(source, Lang:t('notify.cgitem'), 'error')
             end
         else
-            QBCore.Functions.Notify(source, Lang:t('notify.idne'), 'error')
+            Core.Functions.Notify(source, Lang:t('notify.idne'), 'error')
         end
     else
-        QBCore.Functions.Notify(source, Lang:t('notify.pdne'), 'error')
+        Core.Functions.Notify(source, Lang:t('notify.pdne'), 'error')
     end
 end, 'admin')
 
-QBCore.Commands.Add('randomitems', 'Receive random items', {}, false, function(source)
-    local player = exports['qb-core']:GetPlayer(source)
+Core.Commands.Add('randomitems', 'Receive random items', {}, false, function(source)
+    local player = exports['vanta-core']:GetPlayer(source)
     local playerInventory = player.PlayerData.items
     local filteredItems = {}
-    for k, v in pairs(QBCore.Shared.Items) do
-        if QBCore.Shared.Items[k]['type'] ~= 'weapon' then
+    for k, v in pairs(Core.Shared.Items) do
+        if Core.Shared.Items[k]['type'] ~= 'weapon' then
             filteredItems[#filteredItems + 1] = v
         end
     end
@@ -72,17 +72,17 @@ QBCore.Commands.Add('randomitems', 'Receive random items', {}, false, function(s
         end
         if emptySlot then
             if AddItem(source, randitem.name, amount, emptySlot, false, 'random items command') then
-                TriggerClientEvent('qb-inventory:client:ItemBox', source, QBCore.Shared.Items[randitem.name], 'add')
-                player = exports['qb-core']:GetPlayer(source)
+                TriggerClientEvent('vanta-inventory:client:ItemBox', source, Core.Shared.Items[randitem.name], 'add')
+                player = exports['vanta-core']:GetPlayer(source)
                 playerInventory = player.PlayerData.items
-                if Player(source).state.inv_busy then TriggerClientEvent('qb-inventory:client:updateInventory', source) end
+                if Player(source).state.inv_busy then TriggerClientEvent('vanta-inventory:client:updateInventory', source) end
             end
             Wait(1000)
         end
     end
 end, 'god')
 
-QBCore.Commands.Add('clearinv', 'Clear Inventory (Admin Only)', { { name = 'id', help = 'Player ID' } }, false, function(source, args)
+Core.Commands.Add('clearinv', 'Clear Inventory (Admin Only)', { { name = 'id', help = 'Player ID' } }, false, function(source, args)
     local id = tonumber(args[1])
     if not id then
         ClearInventory(source)
@@ -90,6 +90,30 @@ QBCore.Commands.Add('clearinv', 'Clear Inventory (Admin Only)', { { name = 'id',
     end
     ClearInventory(id)
 end, 'admin')
+
+--- The glovebox or trunk inventory name for a vehicle the player is really at, or nil.
+--- Glovebox: the player must be inside the vehicle. Trunk: within 6 m of it, and it must be unlocked.
+--- @param source number
+--- @param kind 'glovebox'|'trunk'
+--- @param netId number
+--- @return string|nil
+function OpenableVehicleStorage(source, kind, netId)
+    if kind ~= 'glovebox' and kind ~= 'trunk' then return nil end
+    netId = tonumber(netId)
+    if not netId then return nil end
+    local vehicle = NetworkGetEntityFromNetworkId(netId)
+    if not vehicle or vehicle == 0 or not DoesEntityExist(vehicle) or GetEntityType(vehicle) ~= 2 then return nil end
+    local ped = GetPlayerPed(source)
+    if kind == 'glovebox' then
+        if GetVehiclePedIsIn(ped, false) ~= vehicle then return nil end
+    else
+        if #(GetEntityCoords(ped) - GetEntityCoords(vehicle)) > 6.0 then return nil end
+        if GetVehicleDoorLockStatus(vehicle) >= 2 then return nil end
+    end
+    local plate = GetVehicleNumberPlateText(vehicle)
+    if not plate or plate == '' then return nil end
+    return kind .. '-' .. plate
+end
 
 -- Keybindings
 
@@ -99,7 +123,7 @@ end, false)
 
 RegisterCommand('hotbar', function(source)
     if Player(source).state.inv_busy then return end
-    local QBPlayer = exports['qb-core']:GetPlayer(source)
+    local QBPlayer = exports['vanta-core']:GetPlayer(source)
     if not QBPlayer then return end
     if not QBPlayer or QBPlayer.PlayerData.metadata['isdead'] or QBPlayer.PlayerData.metadata['inlaststand'] or QBPlayer.PlayerData.metadata['ishandcuffed'] then return end
     local hotbarItems = {
@@ -109,28 +133,26 @@ RegisterCommand('hotbar', function(source)
         QBPlayer.PlayerData.items[4],
         QBPlayer.PlayerData.items[5],
     }
-    TriggerClientEvent('qb-inventory:client:hotbar', source, hotbarItems)
+    TriggerClientEvent('vanta-inventory:client:hotbar', source, hotbarItems)
 end, false)
 
 RegisterCommand('inventory', function(source)
     if Player(source).state.inv_busy then return end
-    local QBPlayer = exports['qb-core']:GetPlayer(source)
+    local QBPlayer = exports['vanta-core']:GetPlayer(source)
     if not QBPlayer then return end
     if not QBPlayer or QBPlayer.PlayerData.metadata['isdead'] or QBPlayer.PlayerData.metadata['inlaststand'] or QBPlayer.PlayerData.metadata['ishandcuffed'] then return end
-    QBCore.Functions.TriggerClientCallback('qb-inventory:client:vehicleCheck', source, function(inventory, class)
-        if not inventory then return OpenInventory(source) end
-        if inventory:find('trunk%-') then
-            OpenInventory(source, inventory, {
-                slots = VehicleStorage[class] and VehicleStorage[class].trunkSlots or VehicleStorage.default.trunkSlots,
-                maxweight = VehicleStorage[class] and VehicleStorage[class].trunkWeight or VehicleStorage.default.trunkWeight
-            })
-            return
-        elseif inventory:find('glovebox%-') then
-            OpenInventory(source, inventory, {
-                slots = VehicleStorage[class] and VehicleStorage[class].gloveboxSlots or VehicleStorage.default.gloveboxSlots,
-                maxweight = VehicleStorage[class] and VehicleStorage[class].gloveboxWeight or VehicleStorage.default.gloveboxWeight
-            })
-            return
+    -- The client says which vehicle it means; the server checks the player is really at it and builds the
+    -- inventory name from the plate itself. The client used to send the inventory name, so a modified
+    -- client could open any stash in the game (evidence lockers, other players' house stashes) from anywhere.
+    Core.Functions.TriggerClientCallback('vanta-inventory:client:vehicleCheck', source, function(kind, netId, class)
+        local storage = OpenableVehicleStorage(source, kind, netId)
+        if not storage then return OpenInventory(source) end
+        class = math.tointeger(tonumber(class)) -- vehicle class only sets capacity; unknown classes use the default
+        local sizes = VehicleStorage[class] or VehicleStorage.default
+        if kind == 'trunk' then
+            OpenInventory(source, storage, { slots = sizes.trunkSlots or VehicleStorage.default.trunkSlots, maxweight = sizes.trunkWeight or VehicleStorage.default.trunkWeight })
+        else
+            OpenInventory(source, storage, { slots = sizes.gloveboxSlots or VehicleStorage.default.gloveboxSlots, maxweight = sizes.gloveboxWeight or VehicleStorage.default.gloveboxWeight })
         end
     end)
 end, false)

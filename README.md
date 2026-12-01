@@ -1,55 +1,66 @@
-# qb-inventory
+# vanta-inventory
 
-## Dependencies
-- [qb-core](https://github.com/qbcore-framework/qb-core)
-- [qb-smallresources](https://github.com/qbcore-framework/qb-smallresources) - For logging transfer and other history
+Slot-based inventory for [Vanta Core](https://github.com/Vanta-Core-FiveM/vanta-core). Forked from qb-inventory.
 
 ## Features
-- Stashes (Personal and/or Shared)
-- Vehicle Trunk & Glovebox
-- Weapon Attachments
-- Shops
-- Item Drops
 
-## Documentation
-https://docs.qbcore.org/qbcore-documentation/qbcore-resources/qb-inventory
+- Player inventory with weight and slots, and a hotbar (slots 1-5)
+- Stashes (personal or shared), vehicle trunks and gloveboxes
+- Shops and vending machines
+- Item drops: bags you can open, pick up and carry
+- Giving items to nearby players
+- Hooks and listeners for other resources (`AddHook`, `AddListener`)
+
+## Requirements
+
+- [vanta-core](https://github.com/Vanta-Core-FiveM/vanta-core)
+- [vanta-target](https://github.com/Vanta-Core-FiveM/vanta-target) (drop bags and vending machines)
+- [oxmysql](https://github.com/overextended/oxmysql)
+
+### Optional
+
+- qb-weapons: equipping weapons and weapon attachments
+- qb-shops: shop stock updates
 
 ## Installation
-### Manual
-- Download the script and put it in the `[qb]` directory.
-- Import `qb-inventory.sql` in your database
-- Add the following code to your server.cfg/resouces.cfg
 
-# Migrating from old qb-inventory
+Put this folder in your `resources` directory and add, after `vanta-core` and `vanta-target`:
 
-## Database
-### Upload the new `inventory.sql` file to create the new `inventories` table
-### Use the provided `migrate.sql` file to migrate all of your saved inventory data from stashes, trunks, etc
-### Once complete, you can delete `gloveboxitems` `stashitems` and `trunkitems` tables from your database
-```sql
-CREATE TABLE IF NOT EXISTS `inventories` (
-  `id` INT(11) NOT NULL AUTO_INCREMENT,
-  `identifier` VARCHAR(50) NOT NULL,
-  `items` LONGTEXT DEFAULT ('[]'),
-  PRIMARY KEY (`identifier`),
-  KEY `id` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
+```cfg
+ensure vanta-inventory
 ```
 
-# License
+There is no SQL to import: the `inventories` table is created on first start. Player inventories are stored in the
+`players` table, which Vanta Core creates.
 
-    QBCore Framework
-    Copyright (C) 2021 Joshua Eger
+Upgrading from a qb-inventory older than 2.0 (with `stashitems`, `trunkitems` and `gloveboxitems` tables)? Run
+[`sql/migrate-from-old-qb-inventory.sql`](sql/migrate-from-old-qb-inventory.sql) once.
 
-    This program is free software: you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation, either version 3 of the License, or
-    (at your option) any later version.
+## Security
 
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
+The server checks everything a client asks for. Compared with qb-inventory:
 
-    You should have received a copy of the GNU General Public License
-    along with this program.  If not, see <https://www.gnu.org/licenses/>
+- Trunks and gloveboxes: the client says which vehicle it means; the server checks the player is in it (glovebox)
+  or at it while unlocked (trunk) and builds the inventory name from the plate. Clients could open any stash before.
+- Amounts are whole numbers of at least 1 everywhere: moving 0 used to leave a 0-amount item that still counted as owned
+- Item details (`info`) always come from the server's copy when giving, dropping or buying, never from the client
+- Moves that fail part-way put items back instead of losing them; unique items swap instead of overwriting each other
+- Drop bags can only be moved by the player carrying them; drop contents are no longer sent to every client
+- Only the player who opened a stash, drop or other player's inventory can close it
+- Snowballs from picking up snow are capped (`Config.MaxSnowballs`) and rate-limited
+- Vending machines are per player at the player's real position
+
+## QBCore compatibility
+
+The resource also answers to `qb-inventory`: `exports['qb-inventory']:...` calls work unchanged, and every
+`qb-inventory:*` event is registered under that name too, so resources that trigger
+`qb-inventory:client:ItemBox` and similar keep working. Resources that load item images by path
+(`nui://qb-inventory/html/images/...`) need that path changed to `nui://vanta-inventory/html/images/...`.
+
+## Credits
+
+Based on qb-inventory by the QBCore Framework team and contributors; their history is kept in this repository's git log.
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE).

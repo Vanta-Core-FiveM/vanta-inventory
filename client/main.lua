@@ -1,25 +1,25 @@
-QBCore = exports['qb-core']:GetCoreObject()
+Core = exports['vanta-core']:GetCoreObject()
 PlayerData = nil
 local hotbarShown = false
 
 -- Handlers
 
-RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function()
+RegisterNetEvent('Vanta:Client:OnPlayerLoaded', function()
     LocalPlayer.state:set('inv_busy', false, true)
-    PlayerData = QBCore.Functions.GetPlayerData()
+    PlayerData = Core.Functions.GetPlayerData()
     GetDrops()
 end)
 
-RegisterNetEvent('QBCore:Client:OnPlayerUnload', function()
+RegisterNetEvent('Vanta:Client:OnPlayerUnload', function()
     LocalPlayer.state:set('inv_busy', true, true)
     PlayerData = nil
 end)
 
-RegisterNetEvent('QBCore:Client:UpdateObject', function()
-    QBCore = exports['qb-core']:GetCoreObject()
+RegisterNetEvent('Vanta:Client:UpdateObject', function()
+    Core = exports['vanta-core']:GetCoreObject()
 end)
 
-RegisterNetEvent('QBCore:Client:OnPlayerUpdated', function(key, val)
+RegisterNetEvent('Vanta:Client:OnPlayerUpdated', function(key, val)
     if key == 'items' then PlayerData.items = val return end
     if key ~= 'all' then return end
     PlayerData = val
@@ -27,7 +27,7 @@ end)
 
 AddEventHandler('onResourceStart', function(resourceName)
     if resourceName == GetCurrentResourceName() then
-        PlayerData = QBCore.Functions.GetPlayerData()
+        PlayerData = Core.Functions.GetPlayerData()
     end
 end)
 
@@ -37,6 +37,8 @@ local function FormatWeaponAttachments(itemdata)
     if not itemdata.info or not itemdata.info.attachments or #itemdata.info.attachments == 0 then
         return {}
     end
+    -- Attachments come from the weapons resource; without it running there are none to show
+    if GetResourceState('qb-weapons') ~= 'started' then return {} end
     local attachments = {}
     local weaponName = itemdata.name
     local WeaponAttachments = exports['qb-weapons']:getConfigWeaponAttachments()
@@ -46,7 +48,7 @@ local function FormatWeaponAttachments(itemdata)
         if componentHash then
             for _, attachmentData in pairs(itemdata.info.attachments) do
                 if attachmentData.component == componentHash or (type(attachmentData.component) == 'string' and GetHashKey(attachmentData.component) == componentHash) then
-                    local label = QBCore.Shared.Items[attachmentType] and QBCore.Shared.Items[attachmentType].label or 'Unknown'
+                    local label = Core.Shared.Items[attachmentType] and Core.Shared.Items[attachmentType].label or 'Unknown'
                     attachments[#attachments + 1] = {
                         attachment = attachmentType,
                         label = label
@@ -98,13 +100,13 @@ exports('HasItem', HasItem)
 
 -- Events
 
-RegisterNetEvent('qb-inventory:client:requiredItems', function(items, bool)
+RegisterInventoryEvent('vanta-inventory:client:requiredItems', function(items, bool)
     local itemTable = {}
     if bool then
         for k in pairs(items) do
             itemTable[#itemTable + 1] = {
                 item = items[k].name,
-                label = QBCore.Shared.Items[items[k].name]['label'],
+                label = Core.Shared.Items[items[k].name]['label'],
                 image = items[k].image,
             }
         end
@@ -117,7 +119,7 @@ RegisterNetEvent('qb-inventory:client:requiredItems', function(items, bool)
     })
 end)
 
-RegisterNetEvent('qb-inventory:client:hotbar', function(items)
+RegisterInventoryEvent('vanta-inventory:client:hotbar', function(items)
     hotbarShown = not hotbarShown
     SendNUIMessage({
         action = 'toggleHotbar',
@@ -126,13 +128,13 @@ RegisterNetEvent('qb-inventory:client:hotbar', function(items)
     })
 end)
 
-RegisterNetEvent('qb-inventory:client:closeInv', function()
+RegisterInventoryEvent('vanta-inventory:client:closeInv', function()
     SendNUIMessage({
         action = 'close',
     })
 end)
 
-RegisterNetEvent('qb-inventory:client:updateInventory', function(fromInventory, toInventory, fromItems, toItems, errorSlot)
+RegisterInventoryEvent('vanta-inventory:client:updateInventory', function(fromInventory, toInventory, fromItems, toItems, errorSlot)
     fromInventory = fromInventory or 'player'
     toInventory = toInventory or 'player'
 
@@ -152,7 +154,7 @@ RegisterNetEvent('qb-inventory:client:updateInventory', function(fromInventory, 
     })
 end)
 
-RegisterNetEvent('qb-inventory:client:ItemBox', function(itemData, type, amount)
+RegisterInventoryEvent('vanta-inventory:client:ItemBox', function(itemData, type, amount)
     SendNUIMessage({
         action = 'itemBox',
         item = itemData,
@@ -161,14 +163,14 @@ RegisterNetEvent('qb-inventory:client:ItemBox', function(itemData, type, amount)
     })
 end)
 
-RegisterNetEvent('qb-inventory:server:RobPlayer', function(TargetId)
+RegisterInventoryEvent('vanta-inventory:server:RobPlayer', function(TargetId)
     SendNUIMessage({
         action = 'RobMoney',
         TargetId = TargetId,
     })
 end)
 
-RegisterNetEvent('qb-inventory:client:openInventory', function(items, other)
+RegisterInventoryEvent('vanta-inventory:client:openInventory', function(items, other)
     SetNuiFocus(true, true)
     SendNUIMessage({
         action = 'open',
@@ -179,10 +181,10 @@ RegisterNetEvent('qb-inventory:client:openInventory', function(items, other)
     })
 end)
 
-RegisterNetEvent('qb-inventory:client:giveAnim', function()
+RegisterInventoryEvent('vanta-inventory:client:giveAnim', function()
     if IsPedInAnyVehicle(PlayerPedId(), false) then return end
     local animDict = 'mp_common'
-    QBCore.Functions.RequestAnimDict(animDict)
+    Core.Functions.RequestAnimDict(animDict)
     TaskPlayAnim(PlayerPedId(), animDict, 'givetake1_b', 8.0, 1.0, -1, 16, 0, false, false, false)
 end)
 
@@ -194,7 +196,7 @@ RegisterNUICallback('PlayDropFail', function(_, cb)
 end)
 
 RegisterNUICallback('AttemptPurchase', function(data, cb)
-    QBCore.Functions.TriggerCallback('qb-inventory:server:attemptPurchase', function(canPurchase)
+    Core.Functions.TriggerCallback('vanta-inventory:server:attemptPurchase', function(canPurchase)
         cb(canPurchase)
     end, data)
 end)
@@ -205,40 +207,40 @@ RegisterNUICallback('CloseInventory', function(data, cb)
         if data.name:find('trunk-') then
             CloseTrunk()
         end
-        TriggerServerEvent('qb-inventory:server:closeInventory', data.name)
+        TriggerServerEvent('vanta-inventory:server:closeInventory', data.name)
     elseif CurrentDrop then
-        TriggerServerEvent('qb-inventory:server:closeInventory', CurrentDrop)
+        TriggerServerEvent('vanta-inventory:server:closeInventory', CurrentDrop)
         CurrentDrop = nil
     end
     cb('ok')
 end)
 
 RegisterNUICallback('UseItem', function(data, cb)
-    TriggerServerEvent('qb-inventory:server:useItem', data.item)
+    TriggerServerEvent('vanta-inventory:server:useItem', data.item)
     cb('ok')
 end)
 
 RegisterNUICallback('SetInventoryData', function(data, cb)
-    TriggerServerEvent('qb-inventory:server:SetInventoryData', data.fromInventory, data.toInventory, data.fromSlot, data.toSlot, data.fromAmount, data.toAmount)
+    TriggerServerEvent('vanta-inventory:server:SetInventoryData', data.fromInventory, data.toInventory, data.fromSlot, data.toSlot, data.fromAmount, data.toAmount)
     cb('ok')
 end)
 
 RegisterNUICallback('GiveItem', function(data, cb)
-    local player, distance = QBCore.Functions.GetClosestPlayer(GetEntityCoords(PlayerPedId()))
+    local player, distance = Core.Functions.GetClosestPlayer(GetEntityCoords(PlayerPedId()))
     if player ~= -1 and distance < 3 then
         local playerId = GetPlayerServerId(player)
-        QBCore.Functions.TriggerCallback('qb-inventory:server:giveItem', function(success)
+        Core.Functions.TriggerCallback('vanta-inventory:server:giveItem', function(success)
             cb(success)
         end, playerId, data.item.name, data.amount, data.slot, data.info)
     else
-        QBCore.Functions.Notify(Lang:t('notify.nonb'), 'error')
+        Core.Functions.Notify(Lang:t('notify.nonb'), 'error')
         cb(false)
     end
 end)
 
 RegisterNUICallback('GetWeaponData', function(cData, cb)
     local data = {
-        WeaponData = QBCore.Shared.Items[cData.weapon],
+        WeaponData = Core.Shared.Items[cData.weapon],
         AttachmentData = FormatWeaponAttachments(cData.ItemData)
     }
     cb(data)
@@ -247,10 +249,11 @@ end)
 RegisterNUICallback('RemoveAttachment', function(data, cb)
     local ped = PlayerPedId()
     local WeaponData = data.WeaponData
+    if GetResourceState('qb-weapons') ~= 'started' then return cb({ WeaponData = WeaponData }) end
     local allAttachments = exports['qb-weapons']:getConfigWeaponAttachments()
     local Attachment = allAttachments[data.AttachmentData.attachment][WeaponData.name]
-    local itemInfo = QBCore.Shared.Items[data.AttachmentData.attachment]
-    QBCore.Functions.TriggerCallback('qb-weapons:server:RemoveAttachment', function(NewAttachments)
+    local itemInfo = Core.Shared.Items[data.AttachmentData.attachment]
+    Core.Functions.TriggerCallback('qb-weapons:server:RemoveAttachment', function(NewAttachments)
         if NewAttachments ~= false then
             local Attachies = {}
             RemoveWeaponComponentFromPed(ped, joaat(WeaponData.name), joaat(Attachment))
@@ -282,11 +285,11 @@ end)
 -- Vending
 
 CreateThread(function()
-    exports['qb-target']:AddTargetModel(Config.VendingObjects, {
+    exports['vanta-target']:AddTargetModel(Config.VendingObjects, {
         options = {
             {
                 type = 'server',
-                event = 'qb-inventory:server:openVending',
+                event = 'vanta-inventory:server:openVending',
                 icon = 'fa-solid fa-cash-register',
                 label = Lang:t('menu.vending'),
             },
@@ -312,10 +315,10 @@ for i = 1, 5 do
         if not itemData then return end
         if itemData.type == "weapon" then
             if HoldingDrop then
-                return QBCore.Functions.Notify("Your already holding a bag, Go Drop it!", "error", 5500)
+                return Core.Functions.Notify("Your already holding a bag, Go Drop it!", "error", 5500)
             end
         end
-        TriggerServerEvent('qb-inventory:server:useItem', itemData)
+        TriggerServerEvent('vanta-inventory:server:useItem', itemData)
     end, false)
     RegisterKeyMapping('slot_' .. i, Lang:t('inf_mapping.use_item') .. i, 'keyboard', i)
 end

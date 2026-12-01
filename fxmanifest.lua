@@ -1,14 +1,20 @@
 fx_version 'cerulean'
 game 'gta5'
 lua54 'yes'
-author 'Kakarot'
-description 'Player inventory system providing a variety of features for storing and managing items'
-version '2.2.3'
+name 'vanta-inventory'
+author 'Vanta Core'
+description 'Slot-based inventory for Vanta Core: stashes, trunks, gloveboxes, shops and drops. Forked from qb-inventory.'
+version '1.0.0'
+repository 'https://github.com/Vanta-Core-FiveM/vanta-inventory'
+
+-- Lets resources that use exports['qb-inventory'] or depend on qb-inventory run with this one instead.
+provide 'qb-inventory'
 
 shared_scripts {
-    '@qb-core/shared/locale.lua',
+    '@vanta-core/shared/locale.lua',
     'locales/en.lua',
     'locales/*.lua',
+    'shared/vanta.lua',
     'config/*.lua',
 }
 
@@ -35,4 +41,7 @@ files {
     'html/images/*.png',
 }
 
-dependency 'qb-weapons'
+dependencies {
+    'vanta-core',
+    'vanta-target',
+}
