@@ -119,6 +119,7 @@ img {
     margin: -4px;
     padding: 4px;
     scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.16) transparent; /* newer Chromium uses these instead of ::-webkit-scrollbar */
 }
 .inventory-grid::-webkit-scrollbar {
     width: 6px;
