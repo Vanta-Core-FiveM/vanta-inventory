@@ -1,3 +1,10 @@
+-- The weapons resource that is running: vanta-weapons, or qb-weapons for older setups
+local function weaponsResource()
+    if GetResourceState('vanta-weapons') == 'started' then return 'vanta-weapons' end
+    if GetResourceState('qb-weapons') == 'started' then return 'qb-weapons' end
+    return nil
+end
+
 Core = exports['vanta-core']:GetCoreObject()
 PlayerData = nil
 local hotbarShown = false
@@ -38,10 +45,11 @@ local function FormatWeaponAttachments(itemdata)
         return {}
     end
     -- Attachments come from the weapons resource; without it running there are none to show
-    if GetResourceState('qb-weapons') ~= 'started' then return {} end
+    local weapons = weaponsResource()
+    if not weapons then return {} end
     local attachments = {}
     local weaponName = itemdata.name
-    local WeaponAttachments = exports['qb-weapons']:getConfigWeaponAttachments()
+    local WeaponAttachments = exports[weapons]:getConfigWeaponAttachments()
     if not WeaponAttachments then return {} end
     for attachmentType, weapons in pairs(WeaponAttachments) do
         local componentHash = weapons[weaponName]
@@ -249,8 +257,9 @@ end)
 RegisterNUICallback('RemoveAttachment', function(data, cb)
     local ped = PlayerPedId()
     local WeaponData = data.WeaponData
-    if GetResourceState('qb-weapons') ~= 'started' then return cb({ WeaponData = WeaponData }) end
-    local allAttachments = exports['qb-weapons']:getConfigWeaponAttachments()
+    local weapons = weaponsResource()
+    if not weapons then return cb({ WeaponData = WeaponData }) end
+    local allAttachments = exports[weapons]:getConfigWeaponAttachments()
     local Attachment = allAttachments[data.AttachmentData.attachment][WeaponData.name]
     local itemInfo = Core.Shared.Items[data.AttachmentData.attachment]
     Core.Functions.TriggerCallback('qb-weapons:server:RemoveAttachment', function(NewAttachments)
